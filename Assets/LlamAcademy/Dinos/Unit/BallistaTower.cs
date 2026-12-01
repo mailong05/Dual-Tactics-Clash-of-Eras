@@ -197,13 +197,16 @@ namespace LlamAcademy.Dinos.Unit
             int remainingPierces = PierceCount;
             HashSet<Collider> piercedTargets = new();
 
-            while (traveled < maxTravelDist && remainingPierces > 0)
+            while (spear != null && traveled < maxTravelDist && remainingPierces > 0)
             {
+                if (spear == null) yield break;
+
                 float step = SpearSpeed * Time.deltaTime;
-                Vector3 nextPos = spear.transform.position + direction * step;
+                Vector3 currPos = spear.transform.position;
+                Vector3 nextPos = currPos + direction * step;
 
                 // Raycast along step to hit enemies
-                RaycastHit[] hits = Physics.RaycastAll(spear.transform.position, direction, step, EnemyLayers);
+                RaycastHit[] hits = Physics.RaycastAll(currPos, direction, step, EnemyLayers);
                 foreach (RaycastHit hit in hits)
                 {
                     if (hit.collider != null && !piercedTargets.Contains(hit.collider) && IsHostileMonster(hit.collider))
@@ -218,12 +221,19 @@ namespace LlamAcademy.Dinos.Unit
                     }
                 }
 
+                if (spear == null) yield break;
                 spear.transform.position = nextPos;
                 traveled += step;
                 yield return null;
             }
 
             if (spear != null) Destroy(spear);
+        }
+
+        protected override void OnDestroy()
+        {
+            StopAllCoroutines();
+            base.OnDestroy();
         }
 
         protected override void OnTargetEnter(IDamageable target) {}
