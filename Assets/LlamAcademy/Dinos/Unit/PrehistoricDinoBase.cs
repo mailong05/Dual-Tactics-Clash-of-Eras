@@ -3305,13 +3305,15 @@ namespace LlamAcademy.Dinos.Unit
         {
             if (col == null) return null;
 
-            // Tuyệt đối không biến quân lính phòng thủ (Defender), khủng long (Dino), hoặc các thành phần của lính thành Wall!
+            // Tuyệt đối không biến quân lính phòng thủ (Defender), khủng long (Dino), hoặc các tháp/công trình Unit khác (Watchtower, Ballista...) thành Wall!
             if (col.GetComponentInParent<Enemy.Defender>() != null) return null;
             if (col.GetComponentInParent<PrehistoricDinoBase>() != null) return null;
 
             // 1. Nếu col hoặc bất kỳ cha nào đã có sẵn component Wall thì dùng luôn, tuyệt đối không tạo thêm!
             Wall existingWall = col.GetComponentInParent<Wall>();
             if (existingWall != null) return existingWall;
+
+            if (col.GetComponentInParent<Unit>() != null) return null;
 
             // 2. Chỉ leo lên các đối tượng cấp đoạn tường / prefab hoàn chỉnh, KHÔNG dừng ở các mesh con (như group1, Plank_Defenses...)
             Transform targetT = col.transform;

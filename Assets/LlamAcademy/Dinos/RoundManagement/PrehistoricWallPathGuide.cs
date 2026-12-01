@@ -19,13 +19,12 @@ namespace LlamAcademy.Dinos.RoundManagement
         public const string CustomWallContainerName = "Village_Custom_Perimeter_Wall";
 
         /// <summary>
-        /// 5 tọa độ mốc chính thức do người chơi xác định trên Scene View
+        /// 4 tọa độ mốc chính thức xác định tuyến hàng rào vòng ngoài (loại bỏ mốc trùng lặp -1,0,-4 ở trung lộ)
         /// </summary>
         public static readonly Vector3[] OfficialWaypoints = new Vector3[]
         {
             new Vector3(-36.00f, 1.00f, -13.00f),
             new Vector3(-20.00f, 0.00f, -3.50f),
-            new Vector3(-1.00f, 0.00f, -4.00f),
             new Vector3(0.00f, 0.00f, -4.00f),
             new Vector3(40.00f, 0.00f, -7.00f)
         };
@@ -303,13 +302,13 @@ namespace LlamAcademy.Dinos.RoundManagement
 
                 var col = seg.GetComponent<BoxCollider>();
                 if (col == null) col = seg.AddComponent<BoxCollider>();
-                col.size = new Vector3(3.2f, 2.5f, 1.5f);
+                col.size = new Vector3(2.1f, 2.5f, 1.2f);
                 col.center = new Vector3(0f, 1.25f, 0f);
                 col.enabled = true;
 
                 var obs = seg.GetComponent<UnityEngine.AI.NavMeshObstacle>();
                 if (obs == null) obs = seg.AddComponent<UnityEngine.AI.NavMeshObstacle>();
-                obs.size = new Vector3(3.2f, 2.5f, 1.5f);
+                obs.size = new Vector3(2.1f, 2.5f, 1.2f);
                 obs.center = new Vector3(0f, 1.25f, 0f);
                 obs.shape = UnityEngine.AI.NavMeshObstacleShape.Box;
                 obs.carving = true;
