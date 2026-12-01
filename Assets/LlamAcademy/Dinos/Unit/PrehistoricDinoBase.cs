@@ -466,27 +466,17 @@ namespace LlamAcademy.Dinos.Unit
             Agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
 
             if (this is BossDino || gameObject.name.ToLower().Contains("trex"))
-
             {
-
                 Agent.radius = 0.95f;
-
+                Agent.stoppingDistance = 3.2f;
             }
-
             else if (this is SiegeDino || gameObject.name.ToLower().Contains("ankyl"))
-
             {
-
                 Agent.radius = 0.85f;
-
             }
-
             else
-
             {
-
                 Agent.radius = 0.45f;
-
             }
 
             _DefaultAgentRadius = Agent.radius;
@@ -2360,7 +2350,7 @@ namespace LlamAcademy.Dinos.Unit
             bool isBoss = (this is BossDino) || (AISpeciesType == LlamAcademy.Dinos.AI.DinoAISpeciesType.TRexApexBoss);
             bool isSiege = (this is SiegeDino) || (AISpeciesType == LlamAcademy.Dinos.AI.DinoAISpeciesType.AnkylosaurusTanker);
             float meleeAttackRange = isBoss
-                ? Mathf.Max(AttackRange + agentRadius + 2.0f, 7.5f)
+                ? Mathf.Max(AttackRange + agentRadius + 1.0f, 6.5f)
                 : (isSiege ? Mathf.Max(AttackRange + agentRadius + 1.5f, 4.5f) : Mathf.Max(AttackRange + agentRadius + 0.6f, 3.0f));
 
             float meleeExitRange = meleeAttackRange + 2.0f; // Vùng đệm 2.0m triệt tiêu hoàn toàn hiện tượng rung giật bật/tắt di chuyển 60Hz
@@ -2429,9 +2419,8 @@ namespace LlamAcademy.Dinos.Unit
             // 3. Nếu đang có vật cản trước mặt: Tiến đến cự ly cận chiến và phá hủy
             if (CurrentTarget != null && CurrentTarget.Health > 0)
             {
-                Collider targetCol = CurrentTarget.Transform.GetComponentInChildren<Collider>();
-                Vector3 targetCenter = targetCol != null ? targetCol.bounds.center : CurrentTarget.Transform.position;
-                Vector3 closestPoint = targetCol != null ? GetSafeClosestPoint(targetCol, transform.position) : targetCenter;
+                Vector3 targetCenter = CurrentTarget.Transform.position;
+                Vector3 closestPoint = GetBestClosestPoint(CurrentTarget.Transform, transform.position, out targetCenter);
                 Vector3 flatDiff = transform.position - closestPoint;
                 flatDiff.y = 0;
                 float distToClosest = flatDiff.magnitude;
@@ -2444,9 +2433,30 @@ namespace LlamAcademy.Dinos.Unit
                     _IsEngagedInMelee = false;
                 }
 
+                // Nếu chưa áp sát được mục tiêu hiện tại mà bị vật cản khác chắn ngay trước mũi, lập tức chuyển sang phá vật cản gần nhất
+                if (CurrentTarget != null && !_IsEngagedInMelee && distToClosest > meleeAttackRange)
+                {
+                    float immediateScan = isBoss ? Mathf.Max(WallScanRadius, 8.5f) : (isSiege ? Mathf.Max(WallScanRadius, 7.5f) : Mathf.Max(AttackRange + agentRadius + 2.5f, 5.5f));
+                    IDamageable nearerBlocker = FindImmediatePathBlocker(immediateScan);
+                    if (nearerBlocker != null && nearerBlocker != CurrentTarget && nearerBlocker.Health > 0 && nearerBlocker.Transform != null)
+                    {
+                        Vector3 nearerCenter;
+                        Vector3 nearerClosest = GetBestClosestPoint(nearerBlocker.Transform, transform.position, out nearerCenter);
+                        Vector3 nDiff = transform.position - nearerClosest;
+                        nDiff.y = 0;
+                        if (nDiff.magnitude + 1.2f < distToClosest)
+                        {
+                            CurrentTarget = nearerBlocker;
+                            closestPoint = nearerClosest;
+                            targetCenter = nearerCenter;
+                            distToClosest = nDiff.magnitude;
+                        }
+                    }
+                }
+
                 // State machine: Chỉ khóa đánh khi thực tế khoảng cách vật lý đến mép collider <= meleeAttackRange
                 // HOẶC khủng long đã dừng lại ở mép NavMesh sát mục tiêu (velocity ~ 0)
-                bool isStoppedNearTarget = (Agent != null && Agent.velocity.sqrMagnitude < 0.05f && distToClosest <= meleeAttackRange + 1.2f);
+                bool isStoppedNearTarget = (Agent != null && Agent.velocity.sqrMagnitude < 0.05f && distToClosest <= meleeAttackRange + 0.8f);
                 if (!_IsEngagedInMelee && (distToClosest <= meleeAttackRange || isStoppedNearTarget))
                 {
                     _IsEngagedInMelee = true;
@@ -2503,7 +2513,7 @@ namespace LlamAcademy.Dinos.Unit
                         Vector3 standoffDir = (transform.position - closestPoint);
                         standoffDir.y = 0;
                         if (standoffDir.sqrMagnitude < 0.01f) standoffDir = -transform.forward;
-                        float safeMargin = isBoss ? 5.2f : (isSiege ? 3.0f : Mathf.Max(agentRadius + 1.2f, AttackRange * 0.92f));
+                        float safeMargin = isBoss ? 3.8f : (isSiege ? 3.0f : Mathf.Max(agentRadius + 1.2f, AttackRange * 0.92f));
                         Vector3 standoffPoint = closestPoint + standoffDir.normalized * safeMargin;
                         if (NavMesh.SamplePosition(standoffPoint, out NavMeshHit standHit, 2.5f, NavMesh.AllAreas))
                         {
@@ -2904,6 +2914,9 @@ namespace LlamAcademy.Dinos.Unit
 
                 SetAnimatorBoolIfExists(ModelAnimator, "Run", isMoving && effectiveSpeed > 3.5f);
 
+                bool isRoaringBoss = (this is BossDino b && b.IsRoaring);
+                SetAnimatorBoolIfExists(ModelAnimator, "IsFighting", _IsEngagedInMelee && !isRoaringBoss);
+
             }
 
             // 2. Legacy Animation
@@ -3292,13 +3305,15 @@ namespace LlamAcademy.Dinos.Unit
         {
             if (col == null) return null;
 
-            // Tuyệt đối không biến quân lính phòng thủ (Defender), khủng long (Dino), hoặc các thành phần của lính thành Wall!
+            // Tuyệt đối không biến quân lính phòng thủ (Defender), khủng long (Dino), hoặc các tháp/công trình Unit khác (Watchtower, Ballista...) thành Wall!
             if (col.GetComponentInParent<Enemy.Defender>() != null) return null;
             if (col.GetComponentInParent<PrehistoricDinoBase>() != null) return null;
 
             // 1. Nếu col hoặc bất kỳ cha nào đã có sẵn component Wall thì dùng luôn, tuyệt đối không tạo thêm!
             Wall existingWall = col.GetComponentInParent<Wall>();
             if (existingWall != null) return existingWall;
+
+            if (col.GetComponentInParent<Unit>() != null) return null;
 
             // 2. Chỉ leo lên các đối tượng cấp đoạn tường / prefab hoàn chỉnh, KHÔNG dừng ở các mesh con (như group1, Plank_Defenses...)
             Transform targetT = col.transform;
@@ -3471,7 +3486,40 @@ namespace LlamAcademy.Dinos.Unit
 
         }
 
-                public static Vector3 GetSafeClosestPoint(Collider col, Vector3 point)
+        public static Vector3 GetBestClosestPoint(Transform targetTransform, Vector3 point, out Vector3 boundsCenter)
+        {
+            if (targetTransform == null)
+            {
+                boundsCenter = point;
+                return point;
+            }
+
+            Collider[] cols = targetTransform.GetComponentsInChildren<Collider>();
+            Vector3 bestClosest = targetTransform.position;
+            boundsCenter = targetTransform.position;
+            float minSqrDist = float.MaxValue;
+            bool foundAny = false;
+
+            for (int i = 0; i < cols.Length; i++)
+            {
+                Collider c = cols[i];
+                if (c == null || !c.enabled || c.isTrigger) continue;
+
+                Vector3 candidate = GetSafeClosestPoint(c, point);
+                float sqr = (candidate - point).sqrMagnitude;
+                if (!foundAny || sqr < minSqrDist)
+                {
+                    minSqrDist = sqr;
+                    bestClosest = candidate;
+                    boundsCenter = c.bounds.center;
+                    foundAny = true;
+                }
+            }
+
+            return bestClosest;
+        }
+
+        public static Vector3 GetSafeClosestPoint(Collider col, Vector3 point)
 
         {
 
@@ -3743,15 +3791,12 @@ namespace LlamAcademy.Dinos.Unit
         }
 
         protected virtual void PerformAttack(IDamageable target)
-
         {
             if (target == null || target.Transform == null) return;
 
             // XÁC MINH CỰ LY CẬN CHIẾN THỰC TẾ:
-            // Khủng long chỉ được phép gây sát thương nếu thực sự đứng áp sát mục tiêu trong tầm cắn (maxReach <= 3.2m).
-            // Tuyệt đối không cho phép đứng từ xa cắn vào hư không gây mất máu công trình/căn cứ!
-            Collider targetCol = target.Transform.GetComponentInChildren<Collider>();
-            Vector3 closestP = targetCol != null ? GetSafeClosestPoint(targetCol, transform.position) : target.Transform.position;
+            // Đảm bảo maxReach luôn lớn hơn meleeAttackRange + ngưỡng dừng nhằm triệt tiêu hoàn toàn deadlock đứng im không cắn.
+            Vector3 closestP = GetBestClosestPoint(target.Transform, transform.position, out _);
             Vector3 flatDiff = transform.position - closestP;
             flatDiff.y = 0;
             float actualDist = flatDiff.magnitude;
@@ -3759,11 +3804,16 @@ namespace LlamAcademy.Dinos.Unit
             float agentRad = (Agent != null && Agent.enabled) ? Agent.radius : 0.8f;
             bool isBossDino = (this is BossDino) || (AISpeciesType == LlamAcademy.Dinos.AI.DinoAISpeciesType.TRexApexBoss);
             float maxReach = (target is PrehistoricVillageBase)
-                ? (isBossDino ? 8.5f : Mathf.Max(AttackRange + agentRad + 2.5f, 6.0f))
-                : (isBossDino ? 7.5f : Mathf.Max(AttackRange + agentRad + 1.2f, 4.5f));
+                ? (isBossDino ? 10.5f : Mathf.Max(AttackRange + agentRad + 3.5f, 7.5f))
+                : (isBossDino ? 9.5f : Mathf.Max(AttackRange + agentRad + 2.5f, 6.0f));
             if (actualDist > maxReach)
             {
                 _IsEngagedInMelee = false;
+                if (Agent != null && Agent.isOnNavMesh)
+                {
+                    Agent.isStopped = false;
+                    Agent.updateRotation = true;
+                }
                 return;
             }
 
@@ -3816,33 +3866,48 @@ namespace LlamAcademy.Dinos.Unit
             }
 
             else if (hasRealMecanim)
-
             {
-
                 // Khủng long dùng Mecanim Animator chuẩn (T-Rex, Velociraptor):
-
                 // Kích hoạt animation cắn mượt mà, KHÔNG chạy lung lay xương giả lập gây giật lắc
-
                 if (ModelAnimator != null)
-
                 {
+                    SetAnimatorBoolIfExists(ModelAnimator, "IsMoving", false);
+                    SetAnimatorFloatIfExists(ModelAnimator, "Speed", 0f);
 
-                    ModelAnimator.ResetTrigger("Attack");
+                    bool hasIsFighting = HasAnimatorParameter(ModelAnimator, "IsFighting", AnimatorControllerParameterType.Bool);
+                    if (hasIsFighting)
+                    {
+                        ModelAnimator.SetBool("IsFighting", true);
+                        AnimatorStateInfo currState = ModelAnimator.GetCurrentAnimatorStateInfo(0);
+                        AnimatorStateInfo nextState = ModelAnimator.GetNextAnimatorStateInfo(0);
+                        bool alreadyBiting = currState.IsName("Attack") || nextState.IsName("Attack");
+                        if (!alreadyBiting)
+                        {
+                            ModelAnimator.ResetTrigger("Attack");
+                            ModelAnimator.ResetTrigger("IsAttacking");
+                            SetAnimatorTriggerIfExists(ModelAnimator, "IsAttacking");
+                            SetAnimatorTriggerIfExists(ModelAnimator, "Attack");
+                        }
+                    }
+                    else
+                    {
+                        ModelAnimator.ResetTrigger("Attack");
+                        ModelAnimator.ResetTrigger("Bite");
+                        ModelAnimator.ResetTrigger("IsAttacking");
 
-                    ModelAnimator.ResetTrigger("Bite");
+                        SetAnimatorTriggerIfExists(ModelAnimator, "IsAttacking");
+                        SetAnimatorTriggerIfExists(ModelAnimator, "Attack");
+                        SetAnimatorTriggerIfExists(ModelAnimator, "Bite");
 
-                    ModelAnimator.ResetTrigger("IsAttacking");
-
+                        int attackHash = Animator.StringToHash("Attack");
+                        if (ModelAnimator.HasState(0, attackHash))
+                        {
+                            ModelAnimator.CrossFadeInFixedTime(attackHash, 0.08f, 0, 0f);
+                        }
+                    }
                 }
 
-                SetAnimatorTriggerIfExists(ModelAnimator, "IsAttacking");
-
-                SetAnimatorTriggerIfExists(ModelAnimator, "Attack");
-
-                SetAnimatorTriggerIfExists(ModelAnimator, "Bite");
-
                 StartCoroutine(MecanimAttackRoutine());
-
             }
 
             else
@@ -4081,6 +4146,16 @@ namespace LlamAcademy.Dinos.Unit
 
             Destroy(gameObject);
 
+        }
+
+        private static bool HasAnimatorParameter(Animator anim, string paramName, AnimatorControllerParameterType type)
+        {
+            if (anim == null || anim.runtimeAnimatorController == null) return false;
+            foreach (var p in anim.parameters)
+            {
+                if (p.type == type && p.name == paramName) return true;
+            }
+            return false;
         }
 
         private static void SetAnimatorFloatIfExists(Animator anim, string paramName, float value)

@@ -137,6 +137,47 @@ namespace LlamAcademy.Dinos.RoundManagement
             LoadDinoPrefabsIfNull();
         }
 
+        private static void DisableStrayTransformImmediately(Transform t)
+        {
+            if (t == null) return;
+            foreach (var u in t.GetComponentsInChildren<Unit.Unit>(true))
+            {
+                if (u != null && HealthBarCanvas.HasInstance)
+                {
+                    HealthBarCanvas.Instance.Unregister(u);
+                }
+            }
+            foreach (var obs in t.GetComponentsInChildren<UnityEngine.AI.NavMeshObstacle>(true))
+            {
+                if (obs != null) { obs.carving = false; obs.enabled = false; }
+            }
+            foreach (var c in t.GetComponentsInChildren<Collider>(true))
+            {
+                if (c != null) c.enabled = false;
+            }
+            t.gameObject.SetActive(false);
+        }
+
+        private static bool IsObsoleteFortressGroupOrChild(Transform t)
+        {
+            if (t == null) return false;
+            Transform cur = t;
+            while (cur != null)
+            {
+                string cn = cur.gameObject.name;
+                if (cn == "Left_Wing_Wall" || cn == "Right_Wing_Wall" ||
+                    cn == "Right_Flank_Wall" || cn == "Gate_Portcullis_Barricade")
+                {
+                    return true;
+                }
+                cur = cur.parent;
+            }
+            string n = t.gameObject.name;
+            return n.StartsWith("Flank_Barricade_", StringComparison.Ordinal) ||
+                   n.StartsWith("Left_Wall_Segment_", StringComparison.Ordinal) ||
+                   n.StartsWith("Right_Wall_Segment_", StringComparison.Ordinal);
+        }
+
         public void CleanupInvisibleAndStrayObjects()
         {
             // Danh sách các vật thể lạc ngoài map hoặc rác thực sự
@@ -168,10 +209,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 {
                     if (n.Equals(strayName, StringComparison.OrdinalIgnoreCase))
                     {
-                        if (t.TryGetComponent(out Unit.Unit u) && HealthBarCanvas.HasInstance)
-                        {
-                            HealthBarCanvas.Instance.Unregister(u);
-                        }
+                        DisableStrayTransformImmediately(t);
                         Destroy(t.gameObject);
                         break;
                     }
@@ -182,6 +220,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 {
                     if (n.Contains("Wall") || n.Contains("Barricade") || n.Contains("Gap"))
                     {
+                        DisableStrayTransformImmediately(t);
                         Destroy(t.gameObject);
                     }
                 }
@@ -191,6 +230,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                     n.StartsWith("HealthBar_Right_Flank_") || n.StartsWith("HealthBar_Flank_") || n.StartsWith("HealthBar_Gate_") ||
                     n.StartsWith("HealthBar_Village_Left_Gap_") || n.StartsWith("HealthBar_Village_Watchtower_"))
                 {
+                    t.gameObject.SetActive(false);
                     Destroy(t.gameObject);
                     continue;
                 }
@@ -198,6 +238,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 // 2.2. Xóa triệt để mọi cọc gỗ mồ côi nằm trôi nổi ở root scene ngoài hàng rào chính thống
                 if (n.StartsWith("Plank_Defenses_low_standardSurface1_0") && t.parent == null)
                 {
+                    DisableStrayTransformImmediately(t);
                     Destroy(t.gameObject);
                     continue;
                 }
@@ -518,14 +559,19 @@ namespace LlamAcademy.Dinos.RoundManagement
             bool isAssault = IsAssaultMode;
             var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
 
-            // BƯỚC 1: Kích hoạt toàn bộ container cha và dọn dẹp các component thừa trên container cha để không sinh thanh máu ma
+            // BƯỚC 1: Kích hoạt container hợp lệ và tắt triệt để các nhóm rào cũ (Left_Wing_Wall, Right_Wing_Wall, Right_Flank_Wall, Gate_Portcullis_Barricade)
             foreach (Transform t in allTransforms)
             {
                 if (t == null) continue;
                 string n = t.gameObject.name;
 
-                bool isContainer = n == "Village_Fortress_Wall" || n == "Left_Wing_Wall" ||
-                                   n == "Right_Wing_Wall" || n == "Right_Flank_Wall" ||
+                if (n == "Left_Wing_Wall" || n == "Right_Wing_Wall" || n == "Right_Flank_Wall" || n == "Gate_Portcullis_Barricade")
+                {
+                    DisableStrayTransformImmediately(t);
+                    continue;
+                }
+
+                bool isContainer = n == "Village_Fortress_Wall" ||
                                    n == "Gate_Complex" || n == "Fortress_Root" || n == "Village Props";
 
                 if (isContainer)
@@ -545,12 +591,15 @@ namespace LlamAcademy.Dinos.RoundManagement
             // Triệt tiêu 100% việc tạo ra các hàng rào cũ xung đột hoặc đè lên hàng rào người chơi đã thiết kế
             if (isAssault)
             {
-                // 1. Ẩn hoàn toàn các nhóm tường cũ (Left_Wing_Wall, Right_Wing_Wall, Right_Flank_Wall, Gate_Portcullis_Barricade)
-                string[] obsoleteGroups = new string[] { "Left_Wing_Wall", "Right_Wing_Wall", "Right_Flank_Wall", "Gate_Portcullis_Barricade" };
-                foreach (var gName in obsoleteGroups)
+                // 1. Bảo đảm các nhóm tường cũ luôn tắt hoàn toàn (kể cả khi đã bị ẩn từ trước)
+                foreach (Transform t in allTransforms)
                 {
-                    GameObject g = GameObject.Find(gName);
-                    if (g != null) g.SetActive(false);
+                    if (t == null) continue;
+                    string n = t.gameObject.name;
+                    if (n == "Left_Wing_Wall" || n == "Right_Wing_Wall" || n == "Right_Flank_Wall" || n == "Gate_Portcullis_Barricade")
+                    {
+                        DisableStrayTransformImmediately(t);
+                    }
                 }
 
                 // 2. Tìm hoặc tạo nhóm hàng rào chính thức do người chơi thiết kế
@@ -580,13 +629,13 @@ namespace LlamAcademy.Dinos.RoundManagement
 
                             var col = child.GetComponent<BoxCollider>();
                             if (col == null) col = child.gameObject.AddComponent<BoxCollider>();
-                            col.size = new Vector3(3.2f, 2.5f, 1.5f);
+                            col.size = new Vector3(2.1f, 2.5f, 1.2f);
                             col.center = new Vector3(0f, 1.25f, 0f);
                             col.enabled = true;
 
                             var obs = child.GetComponent<UnityEngine.AI.NavMeshObstacle>();
                             if (obs == null) obs = child.gameObject.AddComponent<UnityEngine.AI.NavMeshObstacle>();
-                            obs.size = new Vector3(3.2f, 2.5f, 1.5f);
+                            obs.size = new Vector3(2.1f, 2.5f, 1.2f);
                             obs.center = new Vector3(0f, 1.25f, 0f);
                             obs.shape = UnityEngine.AI.NavMeshObstacleShape.Box;
                             obs.carving = true;
@@ -616,6 +665,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             }
 
             // BƯỚC 2: Phục hồi và kích hoạt các công trình, tường, sàn cầu và vật thể phòng thủ
+            bool hasCustomPerimeter = FindCustomPerimeterWall() != null;
             foreach (Transform t in allTransforms)
             {
                 if (t == null) continue;
@@ -623,6 +673,10 @@ namespace LlamAcademy.Dinos.RoundManagement
 
                 // Bỏ qua tường do người chơi xây (Clone) - đã được xử lý riêng
                 if (n.Contains("(Clone)")) continue;
+
+                // Bỏ qua vật thể rác mồ côi nằm ở root (sẽ bị Cleanup hủy cuối frame) và các nhóm rào cũ đã bị thay thế
+                if (n.StartsWith("Plank_Defenses_low_standardSurface1_0") && t.parent == null) continue;
+                if ((hasCustomPerimeter || !isAssault) && IsObsoleteFortressGroupOrChild(t)) continue;
 
                 // Bỏ qua Player, Camera, Light, Canvas, Dino, Base, Egg
                 if (n.Contains("Camera") || n.Contains("Light") || n.Contains("Canvas") ||
@@ -646,7 +700,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 bool isBridge = n.StartsWith("Bridge_Tribal", StringComparison.OrdinalIgnoreCase) ||
                                 n.StartsWith("Ramp_Tribal", StringComparison.OrdinalIgnoreCase);
 
-                bool isTower = n.Contains("Big Tower with Platform") || n.Contains("Watchtower") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal");
+                bool isTower = n.Contains("Big Tower with Platform") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal");
                 bool isArch = n.StartsWith("Arch Entry Wall", StringComparison.OrdinalIgnoreCase) || n.Contains("Overhead_Arch") || n.Contains("Arch_Entry");
                 bool isHut = n.Contains("Hut_Tribal") || n.Contains("Tribal_Tent") || (n.Contains("Hut") && !n.Contains("HealthBar"));
 
@@ -857,17 +911,26 @@ namespace LlamAcademy.Dinos.RoundManagement
             }
 
             var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            bool hasCustomPerimeter = FindCustomPerimeterWall() != null;
 
             // BƯỚC 1: Dọn dẹp triệt để mọi Wall, Collider, NavMeshObstacle trên các CONTAINER CHA RỖNG
+            // và đảm bảo các nhóm hàng rào cũ (Left_Wing_Wall, Right_Wing_Wall, Right_Flank_Wall) luôn bị vô hiệu hóa khi đã có hàng rào chính thức
             foreach (Transform t in allTransforms)
             {
                 if (t == null) continue;
                 string n = t.gameObject.name;
 
+                if (n == "Left_Wing_Wall" || n == "Right_Wing_Wall" ||
+                    n == "Right_Flank_Wall" || n == "Gate_Portcullis_Barricade")
+                {
+                    if (hasCustomPerimeter || !isAssault)
+                    {
+                        DisableStrayTransformImmediately(t);
+                    }
+                    continue;
+                }
+
                 bool isContainerGroup = n == "Village_Fortress_Wall" ||
-                                        n == "Left_Wing_Wall" ||
-                                        n == "Right_Wing_Wall" ||
-                                        n == "Right_Flank_Wall" ||
                                         n == "Gate_Complex" ||
                                         n == "Fortress_Root" ||
                                         n == "Village_Custom_Perimeter_Wall" ||
@@ -895,6 +958,10 @@ namespace LlamAcademy.Dinos.RoundManagement
                 // 1. Không can thiệp vào tường do người chơi đặt (Clone)
                 if (n.Contains("(Clone)")) continue;
 
+                // Bỏ qua vật thể rác mồ côi ở root và các nhóm hàng rào cũ đã bị thay thế
+                if (n.StartsWith("Plank_Defenses_low_standardSurface1_0") && t.parent == null) continue;
+                if ((hasCustomPerimeter || !isAssault) && IsObsoleteFortressGroupOrChild(t)) continue;
+
                 // 2. Không can thiệp vào sàn ngầm
                 if (n.Contains("Smooth Floor") || n.Contains("Walkway_Deck"))
                 {
@@ -918,7 +985,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 bool isBridge = n.StartsWith("Bridge_Tribal", StringComparison.OrdinalIgnoreCase) ||
                                 n.StartsWith("Ramp_Tribal", StringComparison.OrdinalIgnoreCase);
 
-                bool isTower = n.Contains("Big Tower with Platform") || n.Contains("Watchtower") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal");
+                bool isTower = n.Contains("Big Tower with Platform") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal");
                 bool isArch = n.StartsWith("Arch Entry Wall", StringComparison.OrdinalIgnoreCase) || n.Contains("Overhead_Arch") || n.Contains("Arch_Entry");
                 bool isHut = n.Contains("Hut_Tribal") || n.Contains("Tribal_Tent") || (n.Contains("Hut") && !n.Contains("HealthBar"));
                 bool isFence = n.Contains("Plank_Defenses") ||
@@ -987,7 +1054,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 else if (isFence)
                 {
                     targetHp = Mathf.RoundToInt(1200 * hpMult);
-                    colSize = new Vector3(3.2f, 2.0f, 1.4f);
+                    colSize = new Vector3(2.1f, 2.0f, 1.2f);
                     colCenter = new Vector3(0f, 1.0f, 0f);
                 }
 
@@ -1056,7 +1123,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             }
 
             EnsureVillageBridgesDestructible();
-            if (isAssault)
+            if (isAssault && !hasCustomPerimeter)
             {
                 EnsureRightFlankBarricades();
             }
@@ -1078,11 +1145,16 @@ namespace LlamAcademy.Dinos.RoundManagement
         {
             // Nếu đã có hàng rào vòng ngoài chính thức do người chơi thiết kế (Village_Custom_Perimeter_Wall),
             // bỏ qua hoàn toàn hàm này và ẩn Right_Flank_Wall cũ để không bao giờ sinh ra các cọc rào xung đột hay đè lên hàng rào mới!
-            GameObject customWall = GameObject.Find(PrehistoricWallPathGuide.CustomWallContainerName);
-            if (customWall != null && customWall.activeInHierarchy && customWall.transform.childCount > 0)
+            GameObject customWall = FindCustomPerimeterWall();
+            if (customWall != null && customWall.transform.childCount > 0)
             {
-                GameObject oldFlank = GameObject.Find("Right_Flank_Wall");
-                if (oldFlank != null) oldFlank.SetActive(false);
+                foreach (Transform t in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (t != null && t.gameObject.name == "Right_Flank_Wall")
+                    {
+                        DisableStrayTransformImmediately(t);
+                    }
+                }
                 return;
             }
 
@@ -1190,14 +1262,14 @@ namespace LlamAcademy.Dinos.RoundManagement
                 // Cấu hình BoxCollider vật lý
                 var col = seg.GetComponent<BoxCollider>();
                 if (col == null) col = seg.AddComponent<BoxCollider>();
-                col.size = new Vector3(3.2f, 2.5f, 1.5f);
+                col.size = new Vector3(2.1f, 2.5f, 1.2f);
                 col.center = new Vector3(0f, 1.25f, 0f);
                 col.enabled = true;
 
                 // Cấu hình NavMeshObstacle có carving để khủng long nhận biết là tường rắn
                 var obs = seg.GetComponent<UnityEngine.AI.NavMeshObstacle>();
                 if (obs == null) obs = seg.AddComponent<UnityEngine.AI.NavMeshObstacle>();
-                obs.size = new Vector3(3.2f, 2.5f, 1.5f);
+                obs.size = new Vector3(2.1f, 2.5f, 1.2f);
                 obs.center = new Vector3(0f, 1.25f, 0f);
                 obs.shape = UnityEngine.AI.NavMeshObstacleShape.Box;
                 obs.carving = true;
@@ -2683,8 +2755,53 @@ namespace LlamAcademy.Dinos.RoundManagement
             if (wtObj != null)
             {
                 wtObj.SetActive(true);
-                foreach (var r in wtObj.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = true;
+                if (wtObj.TryGetComponent(out Unit.Wall strayWall))
+                {
+                    if (HealthBarCanvas.HasInstance) HealthBarCanvas.Instance.Unregister(strayWall);
+                    Destroy(strayWall);
+                }
+
+                Bounds rendBounds = new Bounds();
+                bool hasVisibleRenderer = false;
+                foreach (var r in wtObj.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null) continue;
+                    r.enabled = true;
+                    if (r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                    if (!hasVisibleRenderer) { rendBounds = r.bounds; hasVisibleRenderer = true; }
+                    else rendBounds.Encapsulate(r.bounds);
+                }
+
+                if (!hasVisibleRenderer)
+                {
+                    foreach (var c in wtObj.GetComponentsInChildren<Collider>(true)) if (c != null) c.enabled = false;
+                    foreach (var o in wtObj.GetComponentsInChildren<UnityEngine.AI.NavMeshObstacle>(true))
+                    {
+                        if (o != null) { o.carving = false; o.enabled = false; }
+                    }
+                    return;
+                }
+
+                // Nếu model con của chòi canh bị kéo lệch xa khỏi root (> 3.5m), đưa root về đúng tâm hình ảnh
+                // để triệt tiêu collider & NavMeshObstacle tàng hình đứng chắn giữa hàng rào trung lộ!
+                Vector2 rootXZ = new Vector2(wtObj.transform.position.x, wtObj.transform.position.z);
+                Vector2 meshXZ = new Vector2(rendBounds.center.x, rendBounds.center.z);
+                if (Vector2.Distance(rootXZ, meshXZ) > 3.5f)
+                {
+                    Vector3 delta = new Vector3(rendBounds.center.x - wtObj.transform.position.x, 0f, rendBounds.center.z - wtObj.transform.position.z);
+                    int childCount = wtObj.transform.childCount;
+                    Vector3[] savedChildWorldPos = new Vector3[childCount];
+                    for (int ci = 0; ci < childCount; ci++) savedChildWorldPos[ci] = wtObj.transform.GetChild(ci).position;
+                    wtObj.transform.position += delta;
+                    for (int ci = 0; ci < childCount; ci++) wtObj.transform.GetChild(ci).position = savedChildWorldPos[ci];
+                }
+
                 foreach (var c in wtObj.GetComponentsInChildren<Collider>(true)) if (c != null) c.enabled = true;
+                if (wtObj.TryGetComponent(out BoxCollider wtCol))
+                {
+                    wtCol.size = new Vector3(2.6f, 5.8f, 2.6f);
+                    wtCol.center = new Vector3(0f, 2.9f, 0f);
+                }
 
                 if (wtObj.TryGetComponent(out Unit.Unit u))
                 {
@@ -2695,6 +2812,7 @@ namespace LlamAcademy.Dinos.RoundManagement
 
                 var obs = wtObj.GetComponent<UnityEngine.AI.NavMeshObstacle>();
                 if (obs == null) obs = wtObj.AddComponent<UnityEngine.AI.NavMeshObstacle>();
+                obs.shape = UnityEngine.AI.NavMeshObstacleShape.Box;
                 obs.size = new Vector3(2.6f, 5.8f, 2.6f);
                 obs.center = new Vector3(0f, 2.9f, 0f);
                 obs.carving = true;

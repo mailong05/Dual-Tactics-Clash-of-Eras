@@ -24,18 +24,18 @@ namespace LlamAcademy.Dinos.Unit
             base.Awake();
             ConfigureNavMeshAgent();
 
-            // Cự ly tấn công 5.0m và stoppingDistance 4.2m chuẩn xác cho T-Rex (cổ và đầu vươn dài ~3.5m):
-            // Triệt tiêu 100% hiện tượng mõm và đầu khủng long đâm xuyên qua tường rào / công trình khi cắn!
+            // Cự ly tấn công 5.0m và stoppingDistance 3.2m chuẩn xác cho T-Rex (cổ và đầu vươn dài ~3.5m):
+            // Triệt tiêu 100% hiện tượng mõm và đầu khủng long đâm xuyên qua tường rào hoặc đứng quá xa không cắn tới!
             AttackRange = 5.0f;
             if (Agent != null)
             {
-                Agent.stoppingDistance = 4.2f;
+                Agent.stoppingDistance = 3.2f;
             }
 
             MaxHealth = (UnitType != null && UnitType.Health > 0) ? UnitType.Health : 8500;
             Health = MaxHealth;
-            AttackDamage = 140;
-            BuildingDamageMultiplier = 3.0f;
+            AttackDamage = 260;
+            BuildingDamageMultiplier = 3.5f;
             GoldReward = 150;
 
             // Khởi tạo AudioSource cục bộ gắn trực tiếp trên thân T-Rex

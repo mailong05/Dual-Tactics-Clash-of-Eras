@@ -20,5 +20,5 @@ MonoBehaviour:
   <AttackConfig>k__BackingField: {fileID: 0}
   <Upgrade>k__BackingField: {fileID: 0}
   <Sprite>k__BackingField: {fileID: 0}
-  <Cost>k__BackingField: 100
+  <Cost>k__BackingField: 400
   <Hotkey>k__BackingField: 44

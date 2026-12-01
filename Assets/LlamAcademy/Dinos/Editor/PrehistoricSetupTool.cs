@@ -1339,7 +1339,7 @@ namespace LlamAcademy.Dinos.Editor
             list.Add(GetOrCreateDinoSO("Dino_Velociraptor", 20, prefabs["Velociraptor"], 240));
             list.Add(GetOrCreateDinoSO("Dino_Pterodactyl", 35, prefabs["Pterodactyl"], 360));
             list.Add(GetOrCreateDinoSO("Dino_Ankylosaurus", 50, prefabs["Ankylosaurus"], 1275));
-            list.Add(GetOrCreateDinoSO("Dino_TRexBoss", 100, prefabs["TRexBoss"], 5250));
+            list.Add(GetOrCreateDinoSO("Dino_TRexBoss", 400, prefabs["TRexBoss"], 8500));
 
             return list;
         }
