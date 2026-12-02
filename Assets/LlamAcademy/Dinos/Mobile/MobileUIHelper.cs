@@ -46,6 +46,90 @@ namespace LlamAcademy.Dinos.Mobile
 
         public static float ScreenWidth => Screen.width / ScaleFactor;
         public static float ScreenHeight => Screen.height / ScaleFactor;
+        public static float AspectRatio => (float)Screen.width / Mathf.Max(1, Screen.height);
+
+        /// <summary>
+        /// Hệ số co giãn bổ sung theo tỉ lệ khung hình (so với chuẩn 16:9).
+        /// Giúp khung thông báo và cỡ chữ tự động thu gọn hợp lý trên màn 4:3, 16:10 hoặc cửa sổ hẹp,
+        /// đồng thời giữ kích thước cân đối trên màn hình rộng 21:9.
+        /// </summary>
+        public static float AspectScale => Mathf.Clamp(AspectRatio / (16f / 9f), 0.72f, 1.12f);
+
+        private static int _topCampaignBannerFrame = -1;
+        private static float _topCampaignBannerBottomY = 0f;
+
+        /// <summary>
+        /// Ghi nhận tọa độ đáy của banner chiến dịch bản đồ ở frame hiện tại để các khung thông báo khác
+        /// tự động dịch xuống, không bao giờ vẽ đè lên nhau.
+        /// </summary>
+        public static void ReportTopCampaignBanner(float bottomY)
+        {
+            if (_topCampaignBannerFrame != Time.frameCount)
+            {
+                _topCampaignBannerFrame = Time.frameCount;
+                _topCampaignBannerBottomY = bottomY;
+            }
+            else
+            {
+                _topCampaignBannerBottomY = Mathf.Max(_topCampaignBannerBottomY, bottomY);
+            }
+        }
+
+        /// <summary>
+        /// Trả về tọa độ Y an toàn cho khung thông báo trung tâm (tự đẩy xuống nếu đang có Banner bản đồ phía trên).
+        /// </summary>
+        public static float GetSafeAnnouncementTopY(float preferredY)
+        {
+            if (_topCampaignBannerFrame == Time.frameCount && _topCampaignBannerBottomY > 0f)
+            {
+                return Mathf.Max(preferredY, _topCampaignBannerBottomY + 8f);
+            }
+            return preferredY;
+        }
+
+        /// <summary>
+        /// Tính toán vùng chữ nhật tối ưu (tự căn giữa, tránh đụng HUD trái/phải) theo tỉ lệ màn hình hiện tại
+        /// cho các khung thông báo / banner chiến dịch ở cả 2 chế độ chơi.
+        /// </summary>
+        public static void ComputeResponsiveBannerBounds(
+            bool isAssaultMode,
+            float preferredY,
+            float preferredWidth,
+            out float x,
+            out float y,
+            out float width)
+        {
+            float sw = ScreenWidth;
+            float leftTopHudRight = isAssaultMode ? 356f : 390f;
+            float rightTopHudLeft = sw - 190f;
+            float topSafeWidth = rightTopHudLeft - leftTopHudRight;
+
+            float sideDockLeft = 176f;
+            float sideDockRight = sw - 190f;
+            float lowerSafeWidth = sideDockRight - sideDockLeft;
+
+            float scaledPreferred = preferredWidth * Mathf.Clamp(AspectScale, 0.78f, 1.08f);
+
+            if (preferredY < 162f && topSafeWidth >= 420f)
+            {
+                width = Mathf.Clamp(scaledPreferred, 320f, Mathf.Min(preferredWidth, topSafeWidth));
+                x = leftTopHudRight + (topSafeWidth - width) * 0.5f;
+                y = preferredY;
+            }
+            else if (lowerSafeWidth >= 320f)
+            {
+                float fallbackY = preferredY < 162f ? (isAssaultMode ? 134f : 168f) : preferredY;
+                width = Mathf.Clamp(scaledPreferred, 280f, Mathf.Min(preferredWidth, lowerSafeWidth));
+                x = sideDockLeft + (lowerSafeWidth - width) * 0.5f;
+                y = fallbackY;
+            }
+            else
+            {
+                width = Mathf.Max(220f, sw - 24f);
+                x = (sw - width) * 0.5f;
+                y = preferredY < 162f ? (isAssaultMode ? 134f : 168f) : preferredY;
+            }
+        }
 
         private static Matrix4x4 _cachedMatrix = Matrix4x4.identity;
         private static bool _isScalingActive = false;

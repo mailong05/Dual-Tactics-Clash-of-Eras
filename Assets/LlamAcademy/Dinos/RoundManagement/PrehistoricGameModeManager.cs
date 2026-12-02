@@ -48,6 +48,7 @@ namespace LlamAcademy.Dinos.RoundManagement
 
         private bool ShowModeSelectModal = false;
         private DinoSO SelectedDino = null;
+        private bool _HasInitializedMode = false;
 
         private void Awake()
         {
@@ -57,6 +58,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 return;
             }
             Instance = this;
+            _HasInitializedMode = false;
             AI.ThreatAwarePathfinding.EnsureInstance();
 
             EnsureAudioAndSettings();
@@ -88,16 +90,24 @@ namespace LlamAcademy.Dinos.RoundManagement
         private void Start()
         {
             EnsureAvailableDinos();
-            ApplyModeConfiguration(_CurrentMode);
+            if (!_HasInitializedMode)
+            {
+                ApplyModeConfiguration(_CurrentMode);
+            }
 
             if (DinoSpawner.Instance != null)
             {
+                DinoSpawner.Instance.OnSpawnDino -= OnPlayerDinoSpawned;
                 DinoSpawner.Instance.OnSpawnDino += OnPlayerDinoSpawned;
             }
         }
 
         private void OnDestroy()
         {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
             if (DinoSpawner.Instance != null)
             {
                 DinoSpawner.Instance.OnSpawnDino -= OnPlayerDinoSpawned;
@@ -237,6 +247,7 @@ namespace LlamAcademy.Dinos.RoundManagement
 
         private void ApplyModeConfiguration(PrehistoricGameMode mode)
         {
+            _HasInitializedMode = true;
             // 1. Tower Defense Components
             PrehistoricGameplayManager gameMgr = PrehistoricGameplayManager.Instance != null ? PrehistoricGameplayManager.Instance : FindFirstObjectByType<PrehistoricGameplayManager>();
             if (gameMgr != null)
@@ -433,6 +444,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 if (_CurrentMode == PrehistoricGameMode.DinoAssault)
                 {
                     DrawDinoAssaultHUD();
+                    PrehistoricGameplayManager.Instance?.TickAndDrawAnnouncementForAssault();
                 }
                 else
                 {
@@ -1208,10 +1220,16 @@ namespace LlamAcademy.Dinos.RoundManagement
             // Tính toán hệ số cường hóa vũ khí phòng thủ làng theo cấp màn (+15% máu, +10% sát thương mỗi màn)
             float levelHpMult = 1.0f + (level - 1) * 0.15f;
             float levelDmgMult = 1.0f + (level - 1) * 0.10f;
-            if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.VolcanicGorge)
+            var activeMap = Environment.PrehistoricMapManager.CurrentMap;
+            if (activeMap == Environment.PrehistoricMapType.VolcanicGorge)
             {
                 levelHpMult *= 1.35f;
                 levelDmgMult *= 1.25f;
+            }
+            else if (activeMap == Environment.PrehistoricMapType.GlacialTundra)
+            {
+                levelHpMult *= 1.50f;
+                levelDmgMult *= 1.35f;
             }
 
             foreach (var spec in VillageDefenseSpecs)
@@ -1502,6 +1520,30 @@ namespace LlamAcademy.Dinos.RoundManagement
 
             Audio.PrehistoricAudioManager.Instance?.PlayBgmForMode(PrehistoricGameMode.DinoAssault);
             Debug.Log("<color=cyan>[Assault]</color> Khởi động chiến dịch Công Thành từ Màn 1!");
+        }
+
+        public void SyncStateFromAccountSwitch(int level, int meat)
+        {
+            AssaultLevel = Mathf.Max(1, level);
+            AssaultPhase = PrehistoricAssaultPhase.Setup;
+
+            DinoSpawner spawner = DinoSpawner.Instance != null ? DinoSpawner.Instance : FindAnyObjectByType<DinoSpawner>();
+            if (spawner != null)
+            {
+                int targetMeat = Mathf.Max(meat, GetFixedMeatForLevel(AssaultLevel));
+                spawner.ResourcesToSpend = targetMeat;
+            }
+
+            if (UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen)
+            {
+                ClearAllDinos();
+                CleanAllAssaultDefenses();
+                int fullBaseHp = 1000 + (AssaultLevel - 1) * 350;
+                if (Unit.PrehistoricVillageBase.Instance != null)
+                {
+                    Unit.PrehistoricVillageBase.Instance.RestoreBase(fullBaseHp);
+                }
+            }
         }
 
         public void LoadAssaultLevel(int targetLevel, int savedMeat, int savedHp)

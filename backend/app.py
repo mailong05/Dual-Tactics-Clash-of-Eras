@@ -224,13 +224,22 @@ class CloudSavePayload(BaseModel):
     defense_wave: int = 1
     defense_highest_wave: int = 1
     defense_gold: int = 1200
-    defense_has_run: bool = True
+    defense_has_run: bool = False
+    defense_map_index: int = 0
+    defense_unlocked_map_max: int = 0
 
     # Chế độ Công Thành (Dino Assault) độc lập:
     assault_level: int = 1
     assault_highest_level: int = 1
     assault_meat: int = 500
-    assault_has_run: bool = True
+    assault_has_run: bool = False
+    assault_map_index: int = 0
+    assault_unlocked_map_max: int = 0
+
+    # Toàn vẹn tiến trình tổng hợp & mở khóa bản đồ:
+    unlocked_map_max: int = 0
+    total_score: int = 0
+    total_monsters_killed: int = 0
 
     # Dữ liệu các khe lưu (Auto-Save + Khe 1..5)
     slots_json: str = ""
@@ -304,13 +313,14 @@ def register_account(req: AccountAuthRequest):
     """
     init_db()
     username = req.username.strip().lower()
-    if len(username) < 3 or len(username) > 32:
-        return {"status": "error", "message": "Tên tài khoản Tù Trưởng phải từ 3 đến 32 ký tự."}
-    if len(req.pin.strip()) < 4:
+    pin_clean = req.pin.strip()
+    if len(username) < 3 or len(username) > 32 or any(ch.isspace() for ch in username):
+        return {"status": "error", "message": "Tên tài khoản Tù Trưởng phải từ 3 đến 32 ký tự và không chứa khoảng trắng."}
+    if len(pin_clean) < 4:
         return {"status": "error", "message": "Mã PIN bảo vệ phải có ít nhất 4 ký tự/chữ số."}
 
     display_name = req.display_name.strip() or req.username.strip()
-    pin_hash = _hash_pin(req.pin)
+    pin_hash = _hash_pin(pin_clean)
     now = time.time()
 
     with _get_conn() as conn:
@@ -338,32 +348,42 @@ def register_account(req: AccountAuthRequest):
             (username, display_name)
         )
 
-        # Seed default cloud save row if none exists
-        save_exists = conn.execute("SELECT player_id FROM cloud_saves WHERE player_id = ?", (username,)).fetchone()
-        if save_exists is None:
-            default_data = {
-                "player_id": username,
-                "player_name": display_name,
-                "unlocked_towers": ["Watchtower", "Barricade", "SpikeTrap", "Ballista"],
-                "unlocked_dinos": ["Velociraptor", "Pterodactyl", "Ankylosaurus", "TRex"],
-                "coins": 1200,
-                "highest_wave": 1,
-                "selected_mode": "TowerDefense",
-                "defense_wave": 1,
-                "defense_highest_wave": 1,
-                "defense_gold": 1200,
-                "defense_has_run": True,
-                "assault_level": 1,
-                "assault_highest_level": 1,
-                "assault_meat": 500,
-                "assault_has_run": True,
-                "slots_json": "",
-                "last_saved": now
-            }
-            conn.execute(
-                "INSERT INTO cloud_saves (player_id, payload_json, last_saved) VALUES (?, ?, ?)",
-                (username, json.dumps(default_data), now)
-            )
+        default_data = {
+            "player_id": username,
+            "player_name": display_name,
+            "unlocked_towers": ["Watchtower", "Barricade", "SpikeTrap", "Ballista"],
+            "unlocked_dinos": ["Velociraptor", "Pterodactyl", "Ankylosaurus", "TRex"],
+            "coins": 1200,
+            "highest_wave": 1,
+            "selected_mode": "TowerDefense",
+            "defense_wave": 1,
+            "defense_highest_wave": 1,
+            "defense_gold": 1200,
+            "defense_has_run": False,
+            "defense_map_index": 0,
+            "defense_unlocked_map_max": 0,
+            "assault_level": 1,
+            "assault_highest_level": 1,
+            "assault_meat": 500,
+            "assault_has_run": False,
+            "assault_map_index": 0,
+            "assault_unlocked_map_max": 0,
+            "unlocked_map_max": 0,
+            "total_score": 0,
+            "total_monsters_killed": 0,
+            "slots_json": "",
+            "last_saved": now
+        }
+        conn.execute(
+            """
+            INSERT INTO cloud_saves (player_id, payload_json, last_saved)
+            VALUES (?, ?, ?)
+            ON CONFLICT(player_id) DO UPDATE SET
+                payload_json = excluded.payload_json,
+                last_saved = excluded.last_saved
+            """,
+            (username, json.dumps(default_data), now)
+        )
 
         conn.commit()
 
@@ -371,7 +391,8 @@ def register_account(req: AccountAuthRequest):
         "status": "success",
         "message": f"Chúc mừng! Đã tạo thành công tài khoản Tù Trưởng [{username}]!",
         "username": username,
-        "display_name": display_name
+        "display_name": display_name,
+        "save_data": default_data
     }
 
 
@@ -383,7 +404,13 @@ def login_account(req: AccountAuthRequest):
     """
     init_db()
     username = req.username.strip().lower()
-    pin_hash = _hash_pin(req.pin)
+    pin_clean = req.pin.strip()
+    if len(username) < 3 or len(pin_clean) < 4:
+        return {
+            "status": "error",
+            "message": "Tên tài khoản hoặc mã PIN không hợp lệ!"
+        }
+    pin_hash = _hash_pin(pin_clean)
     now = time.time()
 
     with _get_conn() as conn:
@@ -406,13 +433,45 @@ def login_account(req: AccountAuthRequest):
 
         conn.execute("UPDATE accounts SET last_login = ? WHERE username = ?", (now, username))
 
-        # Fetch saved cloud progress
+        # Fetch saved cloud progress (or seed clean profile if missing)
         save_row = conn.execute(
             "SELECT payload_json FROM cloud_saves WHERE player_id = ?",
             (username,)
         ).fetchone()
 
-        save_data = json.loads(save_row["payload_json"]) if save_row else None
+        if save_row is not None:
+            save_data = json.loads(save_row["payload_json"])
+        else:
+            save_data = {
+                "player_id": username,
+                "player_name": acc["display_name"],
+                "unlocked_towers": ["Watchtower", "Barricade", "SpikeTrap", "Ballista"],
+                "unlocked_dinos": ["Velociraptor", "Pterodactyl", "Ankylosaurus", "TRex"],
+                "coins": 1200,
+                "highest_wave": 1,
+                "selected_mode": "TowerDefense",
+                "defense_wave": 1,
+                "defense_highest_wave": 1,
+                "defense_gold": 1200,
+                "defense_has_run": False,
+                "defense_map_index": 0,
+                "defense_unlocked_map_max": 0,
+                "assault_level": 1,
+                "assault_highest_level": 1,
+                "assault_meat": 500,
+                "assault_has_run": False,
+                "assault_map_index": 0,
+                "assault_unlocked_map_max": 0,
+                "unlocked_map_max": 0,
+                "total_score": 0,
+                "total_monsters_killed": 0,
+                "slots_json": "",
+                "last_saved": now
+            }
+            conn.execute(
+                "INSERT INTO cloud_saves (player_id, payload_json, last_saved) VALUES (?, ?, ?)",
+                (username, json.dumps(save_data), now)
+            )
         conn.commit()
 
     return {
@@ -525,7 +584,12 @@ def get_telemetry_summary(limit: int = 20):
 def save_player_state(payload: CloudSavePayload):
     """Saves player game progress persistently to IO Cloud SQLite"""
     init_db()
+    player_id = payload.player_id.strip().lower() if payload.player_id else ""
+    if not player_id:
+        return {"status": "error", "message": "Missing player_id"}
+
     data = payload.model_dump()
+    data["player_id"] = player_id
     last_saved = time.time()
     data["last_saved"] = last_saved
 
@@ -538,27 +602,28 @@ def save_player_state(payload: CloudSavePayload):
                 payload_json = excluded.payload_json,
                 last_saved = excluded.last_saved
             """,
-            (payload.player_id, json.dumps(data), last_saved),
+            (player_id, json.dumps(data), last_saved),
         )
         conn.commit()
 
-    return {"status": "saved", "player_id": payload.player_id, "timestamp": last_saved}
+    return {"status": "saved", "player_id": player_id, "timestamp": last_saved}
 
 
 @app.get("/api/v1/cloud/load/{player_id}")
 def load_player_state(player_id: str):
     """Loads player game progress from persistent IO Cloud SQLite"""
     init_db()
+    clean_id = player_id.strip().lower() if player_id else ""
     with _get_conn() as conn:
         row = conn.execute(
-            "SELECT payload_json FROM cloud_saves WHERE player_id = ?",
-            (player_id,),
+            "SELECT payload_json FROM cloud_saves WHERE LOWER(player_id) = LOWER(?)",
+            (clean_id,),
         ).fetchone()
 
     if row is not None:
         return json.loads(row["payload_json"])
 
-    default_save = CloudSavePayload(player_id=player_id).model_dump()
+    default_save = CloudSavePayload(player_id=clean_id).model_dump()
     default_save["last_saved"] = time.time()
     return default_save
 

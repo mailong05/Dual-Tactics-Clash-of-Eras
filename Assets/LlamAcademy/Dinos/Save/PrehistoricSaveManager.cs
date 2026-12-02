@@ -84,6 +84,7 @@ namespace LlamAcademy.Dinos.Save
         public SaveSlotsCollection SlotsCollection = new SaveSlotsCollection();
 
         public PrehistoricGameMode LastPlayedMode = PrehistoricGameMode.TowerDefense;
+        public string AccountUsername = "";
         public string PlayerChiefName = "Tù Trưởng Tiền Sử";
 
         // Tiến trình mở khóa bản đồ: 0 = Thung Lũng Cổ Đại, 1 = Núi Dung Nham (Vượt Đợt 10), 2 = Núi Băng Tuyết (Vượt Đợt 20)
@@ -252,8 +253,32 @@ namespace LlamAcademy.Dinos.Save
             return CurrentData.AssaultProfile.HasActiveRun || CurrentData.AssaultProfile.AssaultLevel > 1 || CurrentData.AssaultProfile.HighestLevelReached > 1;
         }
 
+        private string GetActiveAccountUsername()
+        {
+            if (IOCloudManager.Instance != null && IOCloudManager.Instance.IsLoggedIn && !string.IsNullOrWhiteSpace(IOCloudManager.Instance.CurrentUsername))
+            {
+                return IOCloudManager.Instance.CurrentUsername.Trim().ToLowerInvariant();
+            }
+            return "";
+        }
+
+        private void DeleteAllLocalSaveFiles()
+        {
+            try
+            {
+                if (File.Exists(SaveFilePath)) File.Delete(SaveFilePath);
+                if (File.Exists(LegacySaveFilePath)) File.Delete(LegacySaveFilePath);
+                if (Directory.Exists(SaveSlotsDirectory)) Directory.Delete(SaveSlotsDirectory, true);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[SaveSystem] Error cleaning previous files: {ex.Message}");
+            }
+        }
+
         public PrehistoricSaveData LoadSaveData()
         {
+            string activeUsername = GetActiveAccountUsername();
             try
             {
                 if (File.Exists(SaveFilePath))
@@ -261,20 +286,38 @@ namespace LlamAcademy.Dinos.Save
                     string json = File.ReadAllText(SaveFilePath);
                     CurrentData = JsonUtility.FromJson<PrehistoricSaveData>(json);
                     if (CurrentData == null) CurrentData = new PrehistoricSaveData();
+
+                    if (!string.IsNullOrEmpty(activeUsername) &&
+                        !string.IsNullOrEmpty(CurrentData.AccountUsername) &&
+                        !string.Equals(CurrentData.AccountUsername.Trim(), activeUsername, StringComparison.OrdinalIgnoreCase))
+                    {
+                        Debug.LogWarning($"[SaveSystem] File save local thuộc [{CurrentData.AccountUsername}], không khớp với tài khoản [{activeUsername}]. Khởi tạo dữ liệu sạch để tránh lẫn tiến trình!");
+                        CurrentData = new PrehistoricSaveData();
+                        CurrentData.AccountUsername = activeUsername;
+                    }
+                    else if (!string.IsNullOrEmpty(activeUsername) && string.IsNullOrEmpty(CurrentData.AccountUsername))
+                    {
+                        CurrentData.AccountUsername = activeUsername;
+                    }
+
                     EnsureProfilesInitialized();
-                    Debug.Log($"<color=green>[SaveSystem]</color> Loaded Save v2: Defense Wave {CurrentData.DefenseProfile.CurrentWave}, Assault Lvl {CurrentData.AssaultProfile.AssaultLevel}");
+                    Debug.Log($"<color=green>[SaveSystem]</color> Loaded Save v2: Account [{CurrentData.AccountUsername}], Defense Wave {CurrentData.DefenseProfile.CurrentWave}, Assault Lvl {CurrentData.AssaultProfile.AssaultLevel}");
                     OnGameLoaded?.Invoke(CurrentData);
                     return CurrentData;
                 }
                 else if (File.Exists(LegacySaveFilePath))
                 {
-                    // Migrate legacy single-save file
+                    // Migrate legacy single-save file (chỉ khi không xung đột tài khoản)
                     string json = File.ReadAllText(LegacySaveFilePath);
                     CurrentData = JsonUtility.FromJson<PrehistoricSaveData>(json);
                     if (CurrentData == null) CurrentData = new PrehistoricSaveData();
+                    if (!string.IsNullOrEmpty(activeUsername))
+                    {
+                        CurrentData.AccountUsername = activeUsername;
+                    }
                     EnsureProfilesInitialized();
                     Debug.Log("<color=green>[SaveSystem]</color> Migrated legacy save file to multi-mode v2.");
-                    AutoSaveCurrentRun(CurrentData.DefenseProfile.HasActiveRun);
+                    SaveDataToDisk();
                     OnGameLoaded?.Invoke(CurrentData);
                     return CurrentData;
                 }
@@ -285,6 +328,7 @@ namespace LlamAcademy.Dinos.Save
             }
 
             CurrentData = new PrehistoricSaveData();
+            CurrentData.AccountUsername = activeUsername;
             EnsureProfilesInitialized();
             return CurrentData;
         }
@@ -553,7 +597,13 @@ namespace LlamAcademy.Dinos.Save
                 int baseHp = 1000;
                 int waveBudget = PrehistoricGameplayManager.GetDefenseStartingGoldForWave(wave);
                 int killed = CurrentData.DefenseProfile.TotalMonstersKilled;
-                int score = (wave * 1000) + (killed * 25) + waveBudget;
+                int highest = Mathf.Max(CurrentData.DefenseProfile.HighestWaveReached, wave);
+                int score = (killed > 0 || highest > 1)
+                    ? ((Mathf.Max(0, highest - 1) * 1000) + (killed * 25) + Mathf.Max(0, waveBudget - 1200))
+                    : 0;
+                int mapIdx = isGameplayActive ? (int)PrehistoricMapManager.CurrentMap : Mathf.Clamp(CurrentData.DefenseProfile.MapIndex, 0, 2);
+                PrehistoricMapType mapEnum = (PrehistoricMapType)mapIdx;
+                bool activeFlag = (targetIsAuto && !isGameplayActive) ? CurrentData.DefenseProfile.HasActiveRun : true;
 
                 slot.WaveOrLevel = wave;
                 slot.Resources = waveBudget;
@@ -561,12 +611,13 @@ namespace LlamAcademy.Dinos.Save
                 slot.MaxBaseHealth = maxHp;
                 slot.TotalMonstersKilled = killed;
                 slot.TotalScore = score;
-                slot.MapIndex = (int)PrehistoricMapManager.CurrentMap;
-                slot.CustomTitle = targetIsAuto ? $"Tự động lưu - Đợt {wave} ({PrehistoricMapManager.GetMapDisplayName(PrehistoricMapManager.CurrentMap)})" : $"Thủ Thành - Đợt {wave} ({PrehistoricMapManager.GetMapDisplayName(PrehistoricMapManager.CurrentMap)})";
+                slot.MapIndex = mapIdx;
+                slot.HasActiveRun = activeFlag;
+                slot.CustomTitle = targetIsAuto ? $"Tự động lưu - Đợt {wave} ({PrehistoricMapManager.GetMapDisplayName(mapEnum)})" : $"Thủ Thành - Đợt {wave} ({PrehistoricMapManager.GetMapDisplayName(mapEnum)})";
 
                 // Đồng bộ cập nhật vào hồ sơ bộ nhớ
                 CurrentData.DefenseProfile.CurrentWave = wave;
-                CurrentData.DefenseProfile.HighestWaveReached = Mathf.Max(CurrentData.DefenseProfile.HighestWaveReached, wave);
+                CurrentData.DefenseProfile.HighestWaveReached = highest;
                 if (CurrentData.DefenseProfile.HighestWaveReached >= 10 && CurrentData.UnlockedMapMax < 1)
                 {
                     CurrentData.UnlockedMapMax = 1;
@@ -579,8 +630,8 @@ namespace LlamAcademy.Dinos.Save
                 CurrentData.DefenseProfile.MaxBaseHealth = maxHp;
                 CurrentData.DefenseProfile.Gold = waveBudget;
                 CurrentData.DefenseProfile.TotalScore = score;
-                CurrentData.DefenseProfile.MapIndex = (int)PrehistoricMapManager.CurrentMap;
-                CurrentData.DefenseProfile.HasActiveRun = true;
+                CurrentData.DefenseProfile.MapIndex = mapIdx;
+                CurrentData.DefenseProfile.HasActiveRun = activeFlag;
                 CurrentData.DefenseProfile.LastSavedTimestamp = slot.SavedTimestamp;
             }
             else
@@ -597,13 +648,17 @@ namespace LlamAcademy.Dinos.Save
 
                 int targetMeat = PrehistoricGameModeManager.GetFixedMeatForLevel(level);
                 int fullHp = 1000 + (level - 1) * 350;
+                int mapIdx = isGameplayActive ? (int)PrehistoricMapManager.CurrentMap : Mathf.Clamp(CurrentData.AssaultProfile.MapIndex, 0, 2);
+                PrehistoricMapType mapEnum = (PrehistoricMapType)mapIdx;
+                bool activeFlag = (targetIsAuto && !isGameplayActive) ? CurrentData.AssaultProfile.HasActiveRun : true;
 
                 slot.WaveOrLevel = level;
                 slot.Resources = targetMeat;
                 slot.BaseHealth = fullHp;
                 slot.MaxBaseHealth = fullHp;
-                slot.MapIndex = (int)PrehistoricMapManager.CurrentMap;
-                slot.CustomTitle = targetIsAuto ? $"Tự động lưu - Màn {level} ({PrehistoricMapManager.GetMapDisplayName(PrehistoricMapManager.CurrentMap)})" : $"Công Thành - Màn {level} ({PrehistoricMapManager.GetMapDisplayName(PrehistoricMapManager.CurrentMap)})";
+                slot.MapIndex = mapIdx;
+                slot.HasActiveRun = activeFlag;
+                slot.CustomTitle = targetIsAuto ? $"Tự động lưu - Màn {level} ({PrehistoricMapManager.GetMapDisplayName(mapEnum)})" : $"Công Thành - Màn {level} ({PrehistoricMapManager.GetMapDisplayName(mapEnum)})";
 
                 // Đồng bộ cập nhật vào hồ sơ bộ nhớ
                 CurrentData.AssaultProfile.AssaultLevel = level;
@@ -611,8 +666,8 @@ namespace LlamAcademy.Dinos.Save
                 CurrentData.AssaultProfile.Meat = targetMeat;
                 CurrentData.AssaultProfile.BaseHealth = fullHp;
                 CurrentData.AssaultProfile.MaxBaseHealth = fullHp;
-                CurrentData.AssaultProfile.MapIndex = (int)PrehistoricMapManager.CurrentMap;
-                CurrentData.AssaultProfile.HasActiveRun = true;
+                CurrentData.AssaultProfile.MapIndex = mapIdx;
+                CurrentData.AssaultProfile.HasActiveRun = activeFlag;
                 CurrentData.AssaultProfile.LastSavedTimestamp = slot.SavedTimestamp;
             }
 
@@ -707,6 +762,13 @@ namespace LlamAcademy.Dinos.Save
 
         public void AutoSaveCurrentRun(bool hasActiveRun = true)
         {
+            if (UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen)
+            {
+                // Khi đang ở Menu Chính / Hộp thoại Tài Khoản, tuyệt đối không lấy trạng thái cảnh 3D cũ đè vào CurrentData
+                SaveDataToDisk();
+                return;
+            }
+
             PrehistoricGameMode currentMode = PrehistoricGameMode.TowerDefense;
             if (PrehistoricGameModeManager.Instance != null)
             {
@@ -729,7 +791,8 @@ namespace LlamAcademy.Dinos.Save
         {
             EnsureProfilesInitialized();
 
-            if (PrehistoricGameplayManager.Instance != null)
+            bool isGameplayActive = !UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen;
+            if (isGameplayActive && PrehistoricGameplayManager.Instance != null)
             {
                 int wave = PrehistoricGameplayManager.Instance.CurrentWave;
                 if (PrehistoricGameplayManager.Instance.CurrentPhase == PrehistoricWavePhase.WaveCleared)
@@ -761,6 +824,8 @@ namespace LlamAcademy.Dinos.Save
                 {
                     CurrentData.UnlockedMapMax = 2;
                 }
+                CurrentData.DefenseProfile.UnlockedMapMax = Mathf.Max(CurrentData.DefenseProfile.UnlockedMapMax, CurrentData.UnlockedMapMax);
+                CurrentData.DefenseProfile.MapIndex = (int)PrehistoricMapManager.CurrentMap;
                 CurrentData.DefenseProfile.BaseHealth = baseHp;
                 CurrentData.DefenseProfile.MaxBaseHealth = maxHp;
                 CurrentData.DefenseProfile.Gold = gold;
@@ -787,7 +852,8 @@ namespace LlamAcademy.Dinos.Save
         {
             EnsureProfilesInitialized();
 
-            if (PrehistoricGameModeManager.Instance != null)
+            bool isGameplayActive = !UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen;
+            if (isGameplayActive && PrehistoricGameModeManager.Instance != null)
             {
                 int level = PrehistoricGameModeManager.Instance.AssaultLevel;
                 if (PrehistoricGameModeManager.Instance.AssaultPhase == PrehistoricAssaultPhase.Victory)
@@ -811,6 +877,8 @@ namespace LlamAcademy.Dinos.Save
 
                 CurrentData.AssaultProfile.AssaultLevel = level;
                 CurrentData.AssaultProfile.HighestLevelReached = Mathf.Max(CurrentData.AssaultProfile.HighestLevelReached, level);
+                CurrentData.AssaultProfile.UnlockedMapMax = Mathf.Max(CurrentData.AssaultProfile.UnlockedMapMax, CurrentData.UnlockedMapMax);
+                CurrentData.AssaultProfile.MapIndex = (int)PrehistoricMapManager.CurrentMap;
                 CurrentData.AssaultProfile.Meat = meat;
                 CurrentData.AssaultProfile.BaseHealth = baseHp;
                 CurrentData.AssaultProfile.MaxBaseHealth = maxHp;
@@ -825,6 +893,12 @@ namespace LlamAcademy.Dinos.Save
 
         public void SaveDataToDisk()
         {
+            if (CurrentData == null) CurrentData = new PrehistoricSaveData();
+            string activeUsername = GetActiveAccountUsername();
+            if (!string.IsNullOrEmpty(activeUsername))
+            {
+                CurrentData.AccountUsername = activeUsername;
+            }
             if (PrehistoricAudioManager.Instance != null)
             {
                 CurrentData.MasterVolume = PrehistoricAudioManager.Instance.MasterVolume;
@@ -864,22 +938,17 @@ namespace LlamAcademy.Dinos.Save
             AutoSaveCurrentRun(CurrentData.HasActiveRun);
         }
 
-        public void ResetForNewAccount(string newName)
+        public void ResetForNewAccount(string newName, string accountUsername = "", bool uploadToCloud = false)
         {
             string chiefName = string.IsNullOrWhiteSpace(newName) ? "Tù Trưởng Tiền Sử" : newName.Trim();
+            string resolvedUsername = !string.IsNullOrWhiteSpace(accountUsername)
+                ? accountUsername.Trim().ToLowerInvariant()
+                : GetActiveAccountUsername();
 
-            try
-            {
-                if (File.Exists(SaveFilePath)) File.Delete(SaveFilePath);
-                if (File.Exists(LegacySaveFilePath)) File.Delete(LegacySaveFilePath);
-                if (Directory.Exists(SaveSlotsDirectory)) Directory.Delete(SaveSlotsDirectory, true);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"[SaveSystem] Error cleaning previous files: {ex.Message}");
-            }
+            DeleteAllLocalSaveFiles();
 
             CurrentData = new PrehistoricSaveData();
+            CurrentData.AccountUsername = resolvedUsername;
             CurrentData.PlayerChiefName = chiefName;
             CurrentData.UnlockedMapMax = 0; // KHÓA toàn bộ map phụ (chỉ mở Thung Lũng Cổ Đại)
             CurrentData.LastPlayedMode = PrehistoricGameMode.TowerDefense;
@@ -911,35 +980,54 @@ namespace LlamAcademy.Dinos.Save
             };
 
             CurrentData.SlotsCollection = new SaveSlotsCollection();
+            EnsureAutoSaveSlotPresent();
 
             _lastSubmittedScore = 0;
             _lastAutoCloudSyncTime = -99f;
 
             SaveDataToDisk();
-            SaveToSlot(PrehistoricGameMode.TowerDefense, 0, isAutoSave: true);
-            SaveToSlot(PrehistoricGameMode.DinoAssault, 0, isAutoSave: true);
+            SyncLiveSessionOnAccountChange();
 
-            // Đồng bộ hồ sơ sạch lên Cloud (không gửi điểm leaderboard vì điểm = 0)
-            if (IOCloudManager.Instance != null && IOCloudManager.Instance.IsCloudConnected)
+            // Chỉ đồng bộ hồ sơ sạch lên Cloud khi được yêu cầu (ví dụ ngay sau khi Đăng Ký tài khoản mới, KHÔNG upload khi Đăng Xuất sang Khách)
+            if (uploadToCloud && !string.IsNullOrEmpty(resolvedUsername) && IOCloudManager.Instance != null && IOCloudManager.Instance.IsCloudConnected && IOCloudManager.Instance.IsLoggedIn)
             {
                 IOCloudManager.Instance.SaveProgressToCloud(chiefName, 1200, 1, "TowerDefense");
             }
 
             OnGameLoaded?.Invoke(CurrentData);
             OnGameSaved?.Invoke(CurrentData);
-            Debug.Log($"<color=green>[SaveSystem]</color> Đã khởi tạo hồ sơ sạch cho Tù Trưởng [{chiefName}]. Điểm = 0, Khóa toàn bộ map ngoài Thung Lũng Cổ Đại.");
+            Debug.Log($"<color=green>[SaveSystem]</color> Đã khởi tạo hồ sơ sạch cho [{resolvedUsername}] ({chiefName}). Điểm = 0, Khóa toàn bộ map ngoài Thung Lũng Cổ Đại.");
         }
 
-        public void LoadFromCloudSaveDirect(CloudSaveResponse loaded)
+        public void LoadFromCloudSaveDirect(CloudSaveResponse loaded, string expectedUsername = "")
         {
-            if (loaded == null) return;
+            if (loaded == null || string.IsNullOrWhiteSpace(loaded.player_id)) return;
+
+            string loadedId = loaded.player_id.Trim().ToLowerInvariant();
+            string targetId = !string.IsNullOrWhiteSpace(expectedUsername)
+                ? expectedUsername.Trim().ToLowerInvariant()
+                : GetActiveAccountUsername();
+
+            if (!string.IsNullOrEmpty(targetId) && !string.Equals(loadedId, targetId, StringComparison.OrdinalIgnoreCase))
+            {
+                Debug.LogWarning($"[SaveSystem] Bỏ qua Cloud Save của [{loadedId}] vì phiên hiện tại đang thuộc về [{targetId}].");
+                return;
+            }
+
+            // Xóa sạch file local cũ của tài khoản trước đó để không bao giờ bị lẫn khe lưu / tiến trình cũ
+            DeleteAllLocalSaveFiles();
 
             CurrentData = new PrehistoricSaveData();
-            CurrentData.PlayerChiefName = !string.IsNullOrWhiteSpace(loaded.player_name) ? loaded.player_name.Trim() : "Tù Trưởng";
+            CurrentData.AccountUsername = loadedId;
+            CurrentData.PlayerChiefName = !string.IsNullOrWhiteSpace(loaded.player_name) ? loaded.player_name.Trim() : loadedId;
+            CurrentData.LastPlayedMode = string.Equals(loaded.selected_mode, "DinoAssault", StringComparison.OrdinalIgnoreCase)
+                ? PrehistoricGameMode.DinoAssault
+                : PrehistoricGameMode.TowerDefense;
 
             int defWave = loaded.defense_wave > 0 ? loaded.defense_wave : (loaded.highest_wave > 0 ? loaded.highest_wave : 1);
             int defHighest = loaded.defense_highest_wave > 0 ? loaded.defense_highest_wave : (loaded.highest_wave > 0 ? loaded.highest_wave : 1);
-            int defGold = loaded.defense_gold > 0 ? loaded.defense_gold : (loaded.coins > 0 ? loaded.coins : 1200);
+            defHighest = Mathf.Max(defWave, defHighest);
+            int defGold = loaded.defense_gold > 0 ? loaded.defense_gold : (loaded.coins > 0 ? loaded.coins : PrehistoricGameplayManager.GetDefenseStartingGoldForWave(defWave));
 
             CurrentData.DefenseProfile = new DefenseSaveProfile
             {
@@ -948,30 +1036,42 @@ namespace LlamAcademy.Dinos.Save
                 Gold = Mathf.Max(500, defGold),
                 BaseHealth = 1000,
                 MaxBaseHealth = 1000,
+                TotalMonstersKilled = Mathf.Max(0, loaded.total_monsters_killed),
+                TotalScore = Mathf.Max(0, loaded.total_score),
+                MapIndex = Mathf.Clamp(loaded.defense_map_index, 0, 2),
+                UnlockedMapMax = Mathf.Clamp(loaded.defense_unlocked_map_max, 0, 2),
                 HasActiveRun = loaded.defense_has_run
             };
 
             int assLevel = loaded.assault_level > 0 ? loaded.assault_level : 1;
             int assHighest = loaded.assault_highest_level > 0 ? loaded.assault_highest_level : 1;
-            int assMeat = loaded.assault_meat > 0 ? loaded.assault_meat : 500;
+            assHighest = Mathf.Max(assLevel, assHighest);
+            int assMeat = loaded.assault_meat > 0 ? loaded.assault_meat : PrehistoricGameModeManager.GetFixedMeatForLevel(assLevel);
+            int assFullHp = 1000 + (Mathf.Max(1, assLevel) - 1) * 350;
 
             CurrentData.AssaultProfile = new AssaultSaveProfile
             {
                 AssaultLevel = Mathf.Max(1, assLevel),
                 HighestLevelReached = Mathf.Max(1, assHighest),
                 Meat = Mathf.Max(500, assMeat),
-                BaseHealth = 1000,
-                MaxBaseHealth = 1000,
+                BaseHealth = assFullHp,
+                MaxBaseHealth = assFullHp,
+                MapIndex = Mathf.Clamp(loaded.assault_map_index, 0, 2),
+                UnlockedMapMax = Mathf.Clamp(loaded.assault_unlocked_map_max, 0, 2),
                 HasActiveRun = loaded.assault_has_run
             };
 
-            // Mở khóa map chính xác theo tiến trình thực tế của tài khoản này
+            // Mở khóa map chính xác theo tiến trình thực tế + mốc mở khóa chiến dịch từ Cloud
             int maxHighest = Mathf.Max(CurrentData.DefenseProfile.HighestWaveReached, CurrentData.AssaultProfile.HighestLevelReached);
-            CurrentData.UnlockedMapMax = maxHighest >= 20 ? 2 : (maxHighest >= 10 ? 1 : 0);
-            CurrentData.DefenseProfile.UnlockedMapMax = CurrentData.UnlockedMapMax;
-            CurrentData.AssaultProfile.UnlockedMapMax = CurrentData.UnlockedMapMax;
+            int waveDerivedUnlock = maxHighest >= 20 ? 2 : (maxHighest >= 10 ? 1 : 0);
+            int cloudUnlock = Mathf.Max(
+                loaded.unlocked_map_max,
+                Mathf.Max(CurrentData.DefenseProfile.UnlockedMapMax, CurrentData.AssaultProfile.UnlockedMapMax));
+            CurrentData.UnlockedMapMax = Mathf.Clamp(Mathf.Max(cloudUnlock, waveDerivedUnlock), 0, 2);
+            CurrentData.DefenseProfile.UnlockedMapMax = Mathf.Clamp(Mathf.Max(CurrentData.DefenseProfile.UnlockedMapMax, CurrentData.UnlockedMapMax), 0, 2);
+            CurrentData.AssaultProfile.UnlockedMapMax = Mathf.Clamp(Mathf.Max(CurrentData.AssaultProfile.UnlockedMapMax, CurrentData.UnlockedMapMax), 0, 2);
 
-            if (!string.IsNullOrEmpty(loaded.slots_json))
+            if (!string.IsNullOrEmpty(loaded.slots_json) && loaded.slots_json != "{}")
             {
                 try
                 {
@@ -988,9 +1088,56 @@ namespace LlamAcademy.Dinos.Save
             }
             EnsureAutoSaveSlotPresent();
 
+            _lastSubmittedScore = CurrentData.TotalScore;
+            _lastAutoCloudSyncTime = -99f;
+
             SaveDataToDisk();
+            SyncLiveSessionOnAccountChange();
+
             OnGameLoaded?.Invoke(CurrentData);
-            Debug.Log($"<color=cyan>[IO Cloud]</color> Nạp thành công Cloud Save của {CurrentData.PlayerChiefName}: Def Highest {CurrentData.DefenseProfile.HighestWaveReached}, Assault Highest {CurrentData.AssaultProfile.HighestLevelReached}, UnlockedMapMax: {CurrentData.UnlockedMapMax}");
+            OnGameSaved?.Invoke(CurrentData);
+            Debug.Log($"<color=cyan>[IO Cloud]</color> Nạp thành công Cloud Save của [{CurrentData.AccountUsername}] ({CurrentData.PlayerChiefName}): Def Wave {CurrentData.DefenseProfile.CurrentWave}/{CurrentData.DefenseProfile.HighestWaveReached}, Assault Lvl {CurrentData.AssaultProfile.AssaultLevel}/{CurrentData.AssaultProfile.HighestLevelReached}, UnlockedMapMax: {CurrentData.UnlockedMapMax}");
+        }
+
+        private void SyncLiveSessionOnAccountChange()
+        {
+            if (CurrentData == null) return;
+
+            int rawMapIdx = CurrentData.LastPlayedMode == PrehistoricGameMode.DinoAssault
+                ? (CurrentData.AssaultProfile != null ? CurrentData.AssaultProfile.MapIndex : 0)
+                : (CurrentData.DefenseProfile != null ? CurrentData.DefenseProfile.MapIndex : 0);
+            int clampedMapIdx = Mathf.Clamp(rawMapIdx, 0, Mathf.Clamp(CurrentData.UnlockedMapMax, 0, 2));
+            PrehistoricMapType syncedMap = (PrehistoricMapType)clampedMapIdx;
+            if (!IsMapUnlocked(syncedMap, CurrentData.LastPlayedMode))
+            {
+                syncedMap = PrehistoricMapType.AncientValley;
+            }
+
+            if (UI.PrehistoricMainMenu.Instance != null)
+            {
+                UI.PrehistoricMainMenu.Instance.SelectedMode = CurrentData.LastPlayedMode;
+                UI.PrehistoricMainMenu.Instance.SelectedMap = syncedMap;
+            }
+
+            if (PrehistoricMapManager.CurrentMap != syncedMap)
+            {
+                PrehistoricMapManager.ApplyMapTheme(syncedMap);
+            }
+
+            if (PrehistoricGameplayManager.Instance != null && CurrentData.DefenseProfile != null)
+            {
+                PrehistoricGameplayManager.Instance.SyncStateFromAccountSwitch(
+                    CurrentData.DefenseProfile.CurrentWave,
+                    CurrentData.DefenseProfile.Gold,
+                    CurrentData.DefenseProfile.MaxBaseHealth);
+            }
+
+            if (PrehistoricGameModeManager.Instance != null && CurrentData.AssaultProfile != null)
+            {
+                PrehistoricGameModeManager.Instance.SyncStateFromAccountSwitch(
+                    CurrentData.AssaultProfile.AssaultLevel,
+                    CurrentData.AssaultProfile.Meat);
+            }
         }
 
         public void ResetDefenseSave()
@@ -1056,8 +1203,9 @@ namespace LlamAcademy.Dinos.Save
 
         private void HandleCloudSaveLoaded(CloudSaveResponse loaded)
         {
-            if (loaded == null) return;
-            LoadFromCloudSaveDirect(loaded);
+            if (loaded == null || string.IsNullOrWhiteSpace(loaded.player_id)) return;
+            string expected = GetActiveAccountUsername();
+            LoadFromCloudSaveDirect(loaded, expected);
         }
 
         public void SaveToCloudSyncNow()
@@ -1113,7 +1261,7 @@ namespace LlamAcademy.Dinos.Save
 
         private void OnApplicationFocus(bool hasFocus)
         {
-            if (!hasFocus)
+            if (!hasFocus && !UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen)
             {
                 AutoSaveCurrentRun(true);
                 SaveDataToDisk();
@@ -1122,7 +1270,7 @@ namespace LlamAcademy.Dinos.Save
 
         private void OnApplicationPause(bool pauseStatus)
         {
-            if (pauseStatus)
+            if (pauseStatus && !UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen)
             {
                 AutoSaveCurrentRun(true);
                 SaveDataToDisk();
@@ -1131,7 +1279,10 @@ namespace LlamAcademy.Dinos.Save
 
         private void OnApplicationQuit()
         {
-            AutoSaveCurrentRun(true);
+            if (!UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen)
+            {
+                AutoSaveCurrentRun(true);
+            }
             SaveDataToDisk();
             SaveToCloudSyncNow();
             s_isApplicationQuitting = true;

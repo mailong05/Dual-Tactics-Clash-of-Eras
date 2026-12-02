@@ -82,7 +82,7 @@ namespace LlamAcademy.Dinos.Environment
 
         private void Start()
         {
-            if (PrehistoricMapManager.CurrentMap == PrehistoricMapType.GlacialTundra)
+            if (PrehistoricMapManager.CurrentMap == PrehistoricMapType.GlacialTundra && !IsThemeActive)
             {
                 ApplyGlacialEnvironment();
             }
@@ -663,24 +663,27 @@ namespace LlamAcademy.Dinos.Environment
                 Color prevBg = GUI.backgroundColor;
                 Color prevColor = GUI.color;
 
-                // 1. Banner mở đầu hoành tráng trong 6 giây đầu
+                bool isAssault = RoundManagement.PrehistoricGameModeManager.Instance != null &&
+                                 RoundManagement.PrehistoricGameModeManager.Instance.CurrentMode == RoundManagement.PrehistoricGameMode.DinoAssault;
+
+                // 1. Banner mở đầu hoành tráng trong 6 giây đầu (tự co giãn theo tỉ lệ màn hình & kích thước chữ)
                 if (_bannerTimer > 0f)
                 {
                     float alpha = Mathf.Clamp01(_bannerTimer);
                     GUI.color = new Color(1f, 1f, 1f, alpha);
-                    float bannerW = 620f;
-                    float bannerH = 75f;
-                    float bannerX = (Mobile.MobileUIHelper.ScreenWidth - bannerW) / 2f;
-                    float bannerY = 82f;
 
-                    Rect bannerRect = new Rect(bannerX, bannerY, bannerW, bannerH);
-                    GUI.backgroundColor = new Color(0.08f, 0.22f, 0.38f, 0.92f * alpha);
-                    GUI.Box(bannerRect, GUIContent.none);
+                    Mobile.MobileUIHelper.ComputeResponsiveBannerBounds(isAssault, 80f, 660f, out float bannerX, out float bannerY, out float bannerW);
+                    float padX = 16f;
+                    float contentW = Mathf.Max(180f, bannerW - padX * 2f);
+
+                    int titleFont = Mathf.Clamp(Mathf.RoundToInt(18f * Mobile.MobileUIHelper.AspectScale), 13, 20);
+                    int subFont = Mathf.Clamp(Mathf.RoundToInt(12f * Mobile.MobileUIHelper.AspectScale), 10, 13);
 
                     GUIStyle titleStyle = new GUIStyle(GUI.skin.label)
                     {
                         alignment = TextAnchor.MiddleCenter,
-                        fontSize = 20,
+                        wordWrap = true,
+                        fontSize = titleFont,
                         fontStyle = FontStyle.Bold,
                         richText = true
                     };
@@ -689,35 +692,52 @@ namespace LlamAcademy.Dinos.Environment
                     GUIStyle subStyle = new GUIStyle(GUI.skin.label)
                     {
                         alignment = TextAnchor.MiddleCenter,
-                        fontSize = 12,
+                        wordWrap = true,
+                        fontSize = subFont,
                         richText = true
                     };
                     subStyle.normal.textColor = new Color(0.75f, 0.88f, 1.0f, alpha);
 
-                    GUI.Label(new Rect(bannerX, bannerY + 8f, bannerW, 30f), "❄️ CHIẾN DỊCH: ĐỈNH NÚI BĂNG TUYẾT (GLACIAL PEAK)", titleStyle);
-                    GUI.Label(new Rect(bannerX, bannerY + 38f, bannerW, 28f), "Bão tuyết lạnh giá bao phủ thung lũng! Thác băng hà đổ xuống từ vách núi vĩnh cửu!", subStyle);
+                    string titleText = "❄️ CHIẾN DỊCH: ĐỈNH NÚI BĂNG TUYẾT (GLACIAL PEAK)";
+                    string subText = "Bão tuyết lạnh giá bao phủ thung lũng! Thác băng hà đổ xuống từ vách núi vĩnh cửu!";
+                    float titleH = Mathf.Max(titleFont + 8f, titleStyle.CalcHeight(new GUIContent(titleText), contentW));
+                    float subH = Mathf.Max(subFont + 6f, subStyle.CalcHeight(new GUIContent(subText), contentW));
+                    float bannerH = 10f + titleH + 4f + subH + 10f;
+
+                    Rect bannerRect = new Rect(bannerX, bannerY, bannerW, bannerH);
+                    Mobile.MobileUIHelper.ReportTopCampaignBanner(bannerY + bannerH);
+
+                    GUI.backgroundColor = new Color(0.08f, 0.22f, 0.38f, 0.92f * alpha);
+                    GUI.Box(bannerRect, GUIContent.none);
+
+                    GUI.Label(new Rect(bannerX + padX, bannerY + 10f, contentW, titleH), titleText, titleStyle);
+                    GUI.Label(new Rect(bannerX + padX, bannerY + 10f + titleH + 4f, contentW, subH), subText, subStyle);
                 }
                 else
                 {
-                    // 2. Huy hiệu Bản đồ cố định hiển thị ở dưới thanh IO CLOUD (Y = 56)
-                    float badgeW = 210f;
-                    float badgeH = 24f;
+                    // 2. Huy hiệu Bản đồ cố định hiển thị ở dưới thanh IO CLOUD (tự co giãn vừa khít theo nội dung & tỉ lệ màn)
+                    int badgeFont = Mathf.Clamp(Mathf.RoundToInt(12f * Mobile.MobileUIHelper.AspectScale), 10, 13);
+                    GUIStyle badgeStyle = new GUIStyle(GUI.skin.label)
+                    {
+                        alignment = TextAnchor.MiddleCenter,
+                        wordWrap = false,
+                        fontSize = badgeFont,
+                        fontStyle = FontStyle.Bold,
+                        richText = true
+                    };
+                    badgeStyle.normal.textColor = new Color(0.80f, 0.95f, 1.0f);
+
+                    string badgeText = "❄️ ĐỈNH NÚI BĂNG TUYẾT";
+                    Vector2 textSize = badgeStyle.CalcSize(new GUIContent(badgeText));
+                    float badgeW = Mathf.Clamp(textSize.x + 28f, 180f, Mathf.Max(200f, Mobile.MobileUIHelper.ScreenWidth - 40f));
+                    float badgeH = Mathf.Max(24f, textSize.y + 8f);
                     float badgeX = (Mobile.MobileUIHelper.ScreenWidth - badgeW) / 2f;
                     bool arActive = AR.ARTabletopController.Instance != null && AR.ARTabletopController.Instance.IsARModeActive;
                     float badgeY = arActive ? 172f : 78f;
 
                     GUI.backgroundColor = new Color(0.10f, 0.25f, 0.42f, 0.90f);
                     GUI.Box(new Rect(badgeX, badgeY, badgeW, badgeH), GUIContent.none);
-
-                    GUIStyle badgeStyle = new GUIStyle(GUI.skin.label)
-                    {
-                        alignment = TextAnchor.MiddleCenter,
-                        fontSize = 12,
-                        fontStyle = FontStyle.Bold,
-                        richText = true
-                    };
-                    badgeStyle.normal.textColor = new Color(0.80f, 0.95f, 1.0f);
-                    GUI.Label(new Rect(badgeX, badgeY, badgeW, badgeH), "❄️ ĐỈNH NÚI BĂNG TUYẾT", badgeStyle);
+                    GUI.Label(new Rect(badgeX, badgeY, badgeW, badgeH), badgeText, badgeStyle);
                 }
 
                 GUI.backgroundColor = prevBg;

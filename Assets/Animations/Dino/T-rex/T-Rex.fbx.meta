@@ -85,8 +85,8 @@ ModelImporter:
       name: Walk
       takeName: walk loop
       internalID: 100002
-      firstFrame: 0
-      lastFrame: 100
+      firstFrame: 1
+      lastFrame: 96
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -94,10 +94,10 @@ ModelImporter:
       loop: 0
       hasAdditiveReferencePose: 0
       loopTime: 1
-      loopBlend: 0
-      loopBlendOrientation: 0
-      loopBlendPositionY: 0
-      loopBlendPositionXZ: 0
+      loopBlend: 1
+      loopBlendOrientation: 1
+      loopBlendPositionY: 1
+      loopBlendPositionXZ: 1
       keepOriginalOrientation: 0
       keepOriginalPositionY: 1
       keepOriginalPositionXZ: 0
@@ -114,8 +114,8 @@ ModelImporter:
       name: Run
       takeName: sprint loop
       internalID: 100003
-      firstFrame: 0
-      lastFrame: 100
+      firstFrame: 1
+      lastFrame: 80
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -123,10 +123,10 @@ ModelImporter:
       loop: 0
       hasAdditiveReferencePose: 0
       loopTime: 1
-      loopBlend: 0
-      loopBlendOrientation: 0
-      loopBlendPositionY: 0
-      loopBlendPositionXZ: 0
+      loopBlend: 1
+      loopBlendOrientation: 1
+      loopBlendPositionY: 1
+      loopBlendPositionXZ: 1
       keepOriginalOrientation: 0
       keepOriginalPositionY: 1
       keepOriginalPositionXZ: 0
@@ -144,7 +144,7 @@ ModelImporter:
       takeName: chase bite
       internalID: 100004
       firstFrame: 0
-      lastFrame: 100
+      lastFrame: 52
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -173,7 +173,7 @@ ModelImporter:
       takeName: death
       internalID: 100005
       firstFrame: 0
-      lastFrame: 100
+      lastFrame: 39
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -202,7 +202,7 @@ ModelImporter:
       takeName: ROAR
       internalID: 100006
       firstFrame: 0
-      lastFrame: 100
+      lastFrame: 129
       wrapMode: 0
       orientationOffsetY: 0
       level: 0

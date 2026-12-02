@@ -183,12 +183,15 @@ namespace LlamAcademy.Dinos.Utility
 
 
 
-            // Dọn dẹp triệt để mọi thanh máu mồ côi (orphaned) bị lưu tĩnh trong file Scene
+            // Dọn dẹp triệt để mọi thanh máu mồ côi / lưu tĩnh sẵn trong file Scene (chưa đăng ký vào HealthBars)
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
                 Transform child = transform.GetChild(i);
-                if (child != null && (child.name.Contains("Invisible_Blocker") || child.name.Contains("Map_Boundary")))
+                if (child == null) continue;
+                HealthBar childHb = child.GetComponent<HealthBar>();
+                if (childHb == null || !HealthBars.ContainsValue(childHb))
                 {
+                    child.gameObject.SetActive(false);
                     Destroy(child.gameObject);
                 }
             }
@@ -196,8 +199,10 @@ namespace LlamAcademy.Dinos.Utility
             var allStrayBars = FindObjectsByType<HealthBar>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             foreach (var hb in allStrayBars)
             {
-                if (hb != null && hb.transform.parent != transform && (hb.name.Contains("Invisible_Blocker") || hb.name.Contains("Map_Boundary")))
+                if (hb != null && !HealthBars.ContainsValue(hb) &&
+                    (hb.transform.parent == transform || hb.name.StartsWith("HealthBar_") || hb.name.Contains("Invisible_Blocker") || hb.name.Contains("Map_Boundary")))
                 {
+                    hb.gameObject.SetActive(false);
                     Destroy(hb.gameObject);
                 }
             }

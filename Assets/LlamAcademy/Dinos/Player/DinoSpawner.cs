@@ -335,11 +335,6 @@ namespace LlamAcademy.Dinos.Player
 
                         // Triệu hồi khủng long vào chiến trường tại vị trí đã căn chuẩn NavMesh
                         Unit.Unit spawnedDino = Instantiate(targetPrefab, placePos, spawnRot);
-                        if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.VolcanicGorge)
-                        {
-                            Environment.PrehistoricVolcanicMutant.ApplyMutation(spawnedDino.gameObject);
-                        }
-
                         spawnedDino.transform.localScale = targetPrefab.transform.localScale;
                         spawnedDino.UnitType = SpawnDino;
 
@@ -350,6 +345,13 @@ namespace LlamAcademy.Dinos.Player
                         int finalHp = Mathf.RoundToInt(baseHp * assaultHpMult);
                         spawnedDino.MaxHealth = finalHp;
                         spawnedDino.Health = finalHp;
+
+                        // Áp dụng đột biến Dung Nham SAU khi đã set scale & MaxHealth theo màn chơi để không bị ghi đè chỉ số/kích thước Boss
+                        if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.VolcanicGorge)
+                        {
+                            Environment.PrehistoricVolcanicMutant.ApplyMutation(spawnedDino.gameObject);
+                        }
+
                         spawnedDino.OnDeath += (obj) => OnDinoDeath?.Invoke(obj.Transform.GetComponent<Unit.Unit>());
                         spawnedDino.enabled = true;
 

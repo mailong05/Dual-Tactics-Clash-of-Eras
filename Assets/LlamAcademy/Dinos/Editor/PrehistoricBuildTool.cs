@@ -74,17 +74,28 @@ namespace LlamAcademy.Dinos.Editor
             GUILayout.Space(15);
 
             GUI.backgroundColor = new Color(0.2f, 0.85f, 0.35f);
+            GUI.enabled = !PrehistoricBuildTool.IsBuilding;
             if (GUILayout.Button("🔨 TIẾN HÀNH BUILD FILE .EXE", GUILayout.Height(42)))
             {
-                PrehistoricBuildTool.BuildPlayer(_OutputPath, _IsDevBuild, _AutoRunAfterBuild, _OpenFolderAfterBuild);
+                string targetOut = _OutputPath;
+                bool dev = _IsDevBuild;
+                bool autoRun = _AutoRunAfterBuild;
+                bool openDir = _OpenFolderAfterBuild;
+                EditorApplication.delayCall += () => PrehistoricBuildTool.BuildPlayer(targetOut, dev, autoRun, openDir);
+                GUIUtility.ExitGUI();
             }
 
             GUI.backgroundColor = new Color(0.25f, 0.7f, 1f);
             GUILayout.Space(6);
             if (GUILayout.Button("🚀 BUILD VÀ CHẠY GAME NGAY", GUILayout.Height(36)))
             {
-                PrehistoricBuildTool.BuildPlayer(_OutputPath, _IsDevBuild, true, _OpenFolderAfterBuild);
+                string targetOut = _OutputPath;
+                bool dev = _IsDevBuild;
+                bool openDir = _OpenFolderAfterBuild;
+                EditorApplication.delayCall += () => PrehistoricBuildTool.BuildPlayer(targetOut, dev, true, openDir);
+                GUIUtility.ExitGUI();
             }
+            GUI.enabled = true;
 
             GUI.backgroundColor = Color.white;
             GUILayout.Space(10);
@@ -124,6 +135,7 @@ namespace LlamAcademy.Dinos.Editor
     {
         public const string DEFAULT_SCENE_PATH = "Assets/LlamAcademy/Dinos/Scenes/Dinos.unity";
         public const string DEFAULT_EXE_NAME = "AdaptiveTowerDefense3D.exe";
+        public static bool IsBuilding { get; private set; } = false;
 
         public static string GetDefaultOutputPath()
         {
@@ -185,81 +197,95 @@ namespace LlamAcademy.Dinos.Editor
 
         public static bool BuildPlayer(string outputPath, bool isDevBuild, bool autoRun, bool openFolder)
         {
-            string scenePath = GetMainScenePath();
-            if (string.IsNullOrEmpty(scenePath) || !File.Exists(scenePath))
+            if (IsBuilding)
             {
-                EditorUtility.DisplayDialog("Lỗi Build", $"Không tìm thấy scene gameplay chính tại:\n{scenePath}", "Đóng");
+                Debug.LogWarning("<color=yellow>[Prehistoric Build]</color> Quá trình build đang chạy, vui lòng đợi hoàn tất.");
                 return false;
             }
 
-            // Đảm bảo cấu hình EditorBuildSettings có đầy đủ các scene bản đồ
-            EnsureBuildScenes(scenePath);
-
-            // Cấu hình PlayerSettings chuẩn cho game đồ họa đẹp
-            ConfigurePlayerSettings();
-
-            string outputDir = Path.GetDirectoryName(outputPath);
-            if (!Directory.Exists(outputDir)) Directory.CreateDirectory(outputDir);
-
-            string[] buildScenePaths = EditorBuildSettings.scenes
-                .Where(s => s.enabled && !string.IsNullOrEmpty(s.path) && File.Exists(s.path))
-                .Select(s => s.path)
-                .ToArray();
-
-            if (buildScenePaths == null || buildScenePaths.Length == 0)
+            IsBuilding = true;
+            try
             {
-                buildScenePaths = new[] { scenePath };
-            }
-
-            BuildPlayerOptions buildOptions = new BuildPlayerOptions
-            {
-                scenes = buildScenePaths,
-                locationPathName = outputPath,
-                target = BuildTarget.StandaloneWindows64,
-                options = isDevBuild 
-                    ? BuildOptions.Development | BuildOptions.AllowDebugging 
-                    : BuildOptions.None
-            };
-
-            Debug.Log($"<color=cyan>[Prehistoric Build]</color> Bắt đầu xuất file game sang: <b>{outputPath}</b> ...");
-            Stopwatch sw = Stopwatch.StartNew();
-
-            BuildReport report = BuildPipeline.BuildPlayer(buildOptions);
-            sw.Stop();
-
-            BuildSummary summary = report.summary;
-            if (summary.result == BuildResult.Succeeded)
-            {
-                long sizeMb = (long)(summary.totalSize / (1024 * 1024));
-                string successMsg = $"✓ XUẤT GAME THÀNH CÔNG!\n\n" +
-                                   $"• Vị trí file: {outputPath}\n" +
-                                   $"• Dung lượng: ~{sizeMb} MB\n" +
-                                   $"• Thời gian build: {sw.ElapsedMilliseconds / 1000f:F1} giây\n" +
-                                   $"• Đã tối ưu hóa đồ họa URP và sẵn sàng chạy!";
-
-                Debug.Log($"<color=green>[Prehistoric Build]</color> {successMsg.Replace("\n", " ")}");
-
-                if (openFolder && !autoRun)
+                string scenePath = GetMainScenePath();
+                if (string.IsNullOrEmpty(scenePath) || !File.Exists(scenePath))
                 {
-                    EditorUtility.RevealInFinder(outputPath);
+                    EditorUtility.DisplayDialog("Lỗi Build", $"Không tìm thấy scene gameplay chính tại:\n{scenePath}", "Đóng");
+                    return false;
                 }
 
-                if (autoRun)
+                // Đảm bảo cấu hình EditorBuildSettings có đầy đủ các scene bản đồ
+                EnsureBuildScenes(scenePath);
+
+                // Cấu hình PlayerSettings chuẩn cho game đồ họa đẹp
+                ConfigurePlayerSettings();
+
+                string outputDir = Path.GetDirectoryName(outputPath);
+                if (!Directory.Exists(outputDir)) Directory.CreateDirectory(outputDir);
+
+                string[] buildScenePaths = EditorBuildSettings.scenes
+                    .Where(s => s.enabled && !string.IsNullOrEmpty(s.path) && File.Exists(s.path))
+                    .Select(s => s.path)
+                    .ToArray();
+
+                if (buildScenePaths == null || buildScenePaths.Length == 0)
                 {
-                    RunExecutable(outputPath);
+                    buildScenePaths = new[] { scenePath };
+                }
+
+                BuildPlayerOptions buildOptions = new BuildPlayerOptions
+                {
+                    scenes = buildScenePaths,
+                    locationPathName = outputPath,
+                    target = BuildTarget.StandaloneWindows64,
+                    options = isDevBuild 
+                        ? BuildOptions.Development | BuildOptions.AllowDebugging 
+                        : BuildOptions.None
+                };
+
+                Debug.Log($"<color=cyan>[Prehistoric Build]</color> Bắt đầu xuất file game sang: <b>{outputPath}</b> ...");
+                Stopwatch sw = Stopwatch.StartNew();
+
+                BuildReport report = BuildPipeline.BuildPlayer(buildOptions);
+                sw.Stop();
+
+                BuildSummary summary = report.summary;
+                if (summary.result == BuildResult.Succeeded)
+                {
+                    long sizeMb = (long)(summary.totalSize / (1024 * 1024));
+                    string successMsg = $"✓ XUẤT GAME THÀNH CÔNG!\n\n" +
+                                       $"• Vị trí file: {outputPath}\n" +
+                                       $"• Dung lượng: ~{sizeMb} MB\n" +
+                                       $"• Thời gian build: {sw.ElapsedMilliseconds / 1000f:F1} giây\n" +
+                                       $"• Đã tối ưu hóa đồ họa URP và sẵn sàng chạy!";
+
+                    Debug.Log($"<color=green>[Prehistoric Build]</color> {successMsg.Replace("\n", " ")}");
+
+                    if (openFolder && !autoRun)
+                    {
+                        EditorUtility.RevealInFinder(outputPath);
+                    }
+
+                    if (autoRun)
+                    {
+                        RunExecutable(outputPath);
+                    }
+                    else
+                    {
+                        EditorUtility.DisplayDialog("Build Hoàn Tất!", successMsg, "Tuyệt vời");
+                    }
+                    return true;
                 }
                 else
                 {
-                    EditorUtility.DisplayDialog("Build Hoàn Tất!", successMsg, "Tuyệt vời");
+                    string errorMsg = $"Build thất bại với kết quả: {summary.result}. Tổng số lỗi: {summary.totalErrors}.\nChi tiết kiểm tra trong cửa sổ Unity Console!";
+                    Debug.LogError($"<color=red>[Prehistoric Build]</color> {errorMsg}");
+                    EditorUtility.DisplayDialog("Build Thất Bại", errorMsg, "Đóng");
+                    return false;
                 }
-                return true;
             }
-            else
+            finally
             {
-                string errorMsg = $"Build thất bại với kết quả: {summary.result}. Tổng số lỗi: {summary.totalErrors}.\nChi tiết kiểm tra trong cửa sổ Unity Console!";
-                Debug.LogError($"<color=red>[Prehistoric Build]</color> {errorMsg}");
-                EditorUtility.DisplayDialog("Build Thất Bại", errorMsg, "Đóng");
-                return false;
+                IsBuilding = false;
             }
         }
 

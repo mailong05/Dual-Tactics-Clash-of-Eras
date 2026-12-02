@@ -87,6 +87,7 @@ namespace LlamAcademy.Dinos.Cloud
         private bool _isPanelExpanded = false;
         public bool IsPanelExpanded => _isPanelExpanded;
         private bool _isConnecting = false;
+        private int _accountEpoch = 0;
         private string _editableUrl = "";
         private string _localDockerUrl = "http://localhost:8000";
         private readonly List<LeaderboardEntry> _cachedLeaderboard = new();
@@ -499,8 +500,9 @@ namespace LlamAcademy.Dinos.Cloud
                 AuthResponsePayload resp = JsonUtility.FromJson<AuthResponsePayload>(jsonText);
                 if (resp != null && resp.status == "success")
                 {
-                    CurrentUsername = resp.username;
-                    CurrentDisplayName = string.IsNullOrEmpty(resp.display_name) ? resp.username : resp.display_name;
+                    _accountEpoch++;
+                    CurrentUsername = (resp.username ?? "").Trim().ToLowerInvariant();
+                    CurrentDisplayName = string.IsNullOrEmpty(resp.display_name) ? CurrentUsername : resp.display_name.Trim();
                     PlayerPrefs.SetString(PrefAccountUsernameKey, CurrentUsername);
                     PlayerPrefs.SetString(PrefAccountDisplayNameKey, CurrentDisplayName);
                     MarkHasLoggedIn();
@@ -508,7 +510,15 @@ namespace LlamAcademy.Dinos.Cloud
 
                     if (Save.PrehistoricSaveManager.Instance != null)
                     {
-                        Save.PrehistoricSaveManager.Instance.ResetForNewAccount(CurrentDisplayName);
+                        bool hasValidSeed = resp.save_data != null && !string.IsNullOrEmpty(resp.save_data.player_id);
+                        if (hasValidSeed)
+                        {
+                            Save.PrehistoricSaveManager.Instance.LoadFromCloudSaveDirect(resp.save_data, CurrentUsername);
+                        }
+                        else
+                        {
+                            Save.PrehistoricSaveManager.Instance.ResetForNewAccount(CurrentDisplayName, CurrentUsername, uploadToCloud: false);
+                        }
                     }
 
                     OnAccountStateChanged?.Invoke(true, CurrentUsername);
@@ -587,27 +597,29 @@ namespace LlamAcademy.Dinos.Cloud
                 AuthResponsePayload resp = JsonUtility.FromJson<AuthResponsePayload>(jsonText);
                 if (resp != null && resp.status == "success")
                 {
-                    CurrentUsername = resp.username;
-                    CurrentDisplayName = string.IsNullOrEmpty(resp.display_name) ? resp.username : resp.display_name;
+                    _accountEpoch++;
+                    CurrentUsername = (resp.username ?? "").Trim().ToLowerInvariant();
+                    CurrentDisplayName = string.IsNullOrEmpty(resp.display_name) ? CurrentUsername : resp.display_name.Trim();
                     PlayerPrefs.SetString(PrefAccountUsernameKey, CurrentUsername);
                     PlayerPrefs.SetString(PrefAccountDisplayNameKey, CurrentDisplayName);
                     MarkHasLoggedIn();
                     PlayerPrefs.Save();
 
+                    bool hasValidCloudSave = resp.save_data != null && !string.IsNullOrEmpty(resp.save_data.player_id);
                     if (Save.PrehistoricSaveManager.Instance != null)
                     {
-                        if (resp.save_data != null)
+                        if (hasValidCloudSave)
                         {
-                            Save.PrehistoricSaveManager.Instance.LoadFromCloudSaveDirect(resp.save_data);
+                            Save.PrehistoricSaveManager.Instance.LoadFromCloudSaveDirect(resp.save_data, CurrentUsername);
                         }
                         else
                         {
-                            Save.PrehistoricSaveManager.Instance.ResetForNewAccount(CurrentDisplayName);
+                            Save.PrehistoricSaveManager.Instance.ResetForNewAccount(CurrentDisplayName, CurrentUsername, uploadToCloud: false);
                         }
                     }
 
                     OnAccountStateChanged?.Invoke(true, CurrentUsername);
-                    onComplete?.Invoke(true, resp.message, resp.save_data);
+                    onComplete?.Invoke(true, resp.message, hasValidCloudSave ? resp.save_data : null);
                 }
                 else
                 {
@@ -621,20 +633,34 @@ namespace LlamAcademy.Dinos.Cloud
         }
 
         /// <summary>
-        /// Logs out of the current Cloud account.
+        /// Logs out of the current Cloud account cleanly without overwriting or leaking previous user data.
         /// </summary>
         public void LogoutAccount()
         {
+            // Trước khi đăng xuất tài khoản A: chỉ lưu nếu đang chơi hoặc dữ liệu thuộc đúng tài khoản A
+            var saveMgr = Save.PrehistoricSaveManager.Instance;
+            if (IsLoggedIn && IsCloudConnected && saveMgr != null && saveMgr.CurrentData != null &&
+                string.Equals(saveMgr.CurrentData.AccountUsername, CurrentUsername, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen)
+                {
+                    saveMgr.AutoSaveCurrentRun(true);
+                }
+                saveMgr.SaveToCloudSyncNow();
+            }
+
+            _accountEpoch++;
             CurrentUsername = "";
             CurrentDisplayName = "";
             PlayerPrefs.DeleteKey(PrefAccountUsernameKey);
             PlayerPrefs.DeleteKey(PrefAccountDisplayNameKey);
             PlayerPrefs.DeleteKey(PrefHasEverLoggedInKey);
             PlayerPrefs.Save();
-            if (Save.PrehistoricSaveManager.Instance != null)
+            if (saveMgr != null)
             {
-                Save.PrehistoricSaveManager.Instance.ResetForNewAccount("Tù Trưởng Tiền Sử");
+                saveMgr.ResetForNewAccount("Tù Trưởng Tiền Sử", "", uploadToCloud: false);
             }
+            UI.PrehistoricAuthDialog.Instance?.ClearInputs();
             OnAccountStateChanged?.Invoke(false, "");
         }
 
@@ -664,12 +690,17 @@ namespace LlamAcademy.Dinos.Cloud
             if (Save.PrehistoricSaveManager.Instance != null && Save.PrehistoricSaveManager.Instance.CurrentData != null)
             {
                 var data = Save.PrehistoricSaveManager.Instance.CurrentData;
+                payload.unlocked_map_max = data.UnlockedMapMax;
                 if (data.DefenseProfile != null)
                 {
                     payload.defense_wave = data.DefenseProfile.CurrentWave;
                     payload.defense_highest_wave = data.DefenseProfile.HighestWaveReached;
                     payload.defense_gold = data.DefenseProfile.Gold;
                     payload.defense_has_run = data.DefenseProfile.HasActiveRun;
+                    payload.defense_map_index = data.DefenseProfile.MapIndex;
+                    payload.defense_unlocked_map_max = data.DefenseProfile.UnlockedMapMax;
+                    payload.total_score = data.DefenseProfile.TotalScore;
+                    payload.total_monsters_killed = data.DefenseProfile.TotalMonstersKilled;
                 }
                 if (data.AssaultProfile != null)
                 {
@@ -677,6 +708,8 @@ namespace LlamAcademy.Dinos.Cloud
                     payload.assault_highest_level = data.AssaultProfile.HighestLevelReached;
                     payload.assault_meat = data.AssaultProfile.Meat;
                     payload.assault_has_run = data.AssaultProfile.HasActiveRun;
+                    payload.assault_map_index = data.AssaultProfile.MapIndex;
+                    payload.assault_unlocked_map_max = data.AssaultProfile.UnlockedMapMax;
                 }
                 if (data.SlotsCollection != null)
                 {
@@ -727,6 +760,7 @@ namespace LlamAcademy.Dinos.Cloud
 
         private IEnumerator SaveProgressRoutine(string playerName, int coins, int highestWave, string selectedMode, Action<bool, string> onComplete)
         {
+            int reqEpoch = _accountEpoch;
             string url = $"{ActiveCloudBaseUrl}/api/v1/cloud/save";
             CloudSaveRequest payload = BuildCloudSaveRequest(playerName, coins, highestWave, selectedMode);
             string effectiveName = payload.player_name;
@@ -734,6 +768,10 @@ namespace LlamAcademy.Dinos.Cloud
             using (UnityWebRequest req = CreateJsonPost(url, JsonUtility.ToJson(payload), ActiveRequestTimeoutSeconds))
             {
                 yield return req.SendWebRequest();
+                if (reqEpoch != _accountEpoch)
+                {
+                    yield break;
+                }
                 if (req.result == UnityWebRequest.Result.Success)
                 {
                     LastSyncMessage = $"Đã lưu Cloud cho [{effectiveName}] ({coins} vàng, Wave {highestWave})";
@@ -757,11 +795,18 @@ namespace LlamAcademy.Dinos.Cloud
 
         private IEnumerator LoadProgressRoutine(Action<bool, CloudSaveResponse> onComplete)
         {
-            string url = $"{ActiveCloudBaseUrl}/api/v1/cloud/load/{UnityWebRequest.EscapeURL(ActivePlayerId)}";
+            int reqEpoch = _accountEpoch;
+            string reqPlayerId = ActivePlayerId;
+            string url = $"{ActiveCloudBaseUrl}/api/v1/cloud/load/{UnityWebRequest.EscapeURL(reqPlayerId)}";
             using (UnityWebRequest req = UnityWebRequest.Get(url))
             {
                 req.timeout = ActiveRequestTimeoutSeconds;
                 yield return req.SendWebRequest();
+
+                if (reqEpoch != _accountEpoch)
+                {
+                    yield break;
+                }
 
                 if (req.result == UnityWebRequest.Result.Success)
                 {
@@ -1156,12 +1201,21 @@ namespace LlamAcademy.Dinos.Cloud
         public int defense_highest_wave;
         public int defense_gold;
         public bool defense_has_run;
+        public int defense_map_index;
+        public int defense_unlocked_map_max;
 
         // Chế độ Công Thành (Dino Assault) độc lập
         public int assault_level;
         public int assault_highest_level;
         public int assault_meat;
         public bool assault_has_run;
+        public int assault_map_index;
+        public int assault_unlocked_map_max;
+
+        // Toàn vẹn tiến trình mở khóa map & điểm số
+        public int unlocked_map_max;
+        public int total_score;
+        public int total_monsters_killed;
 
         // Toàn bộ danh sách khe lưu (Auto-Save + Khe 1..5) dạng JSON
         public string slots_json;
@@ -1184,12 +1238,21 @@ namespace LlamAcademy.Dinos.Cloud
         public int defense_highest_wave;
         public int defense_gold;
         public bool defense_has_run;
+        public int defense_map_index;
+        public int defense_unlocked_map_max;
 
         // Chế độ Công Thành (Dino Assault) độc lập
         public int assault_level;
         public int assault_highest_level;
         public int assault_meat;
         public bool assault_has_run;
+        public int assault_map_index;
+        public int assault_unlocked_map_max;
+
+        // Toàn vẹn tiến trình mở khóa map & điểm số
+        public int unlocked_map_max;
+        public int total_score;
+        public int total_monsters_killed;
 
         // Toàn bộ danh sách khe lưu dạng JSON
         public string slots_json;
