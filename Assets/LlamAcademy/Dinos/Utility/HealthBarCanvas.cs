@@ -929,8 +929,6 @@ namespace LlamAcademy.Dinos.Utility
 
                 _Instance = null;
 
-                _IsShuttingDown = true;
-
             }
 
         }

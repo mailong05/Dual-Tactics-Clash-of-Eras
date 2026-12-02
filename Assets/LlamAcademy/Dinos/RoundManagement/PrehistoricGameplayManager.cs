@@ -25,7 +25,7 @@ namespace LlamAcademy.Dinos.RoundManagement
         Victory             // Tiêu diệt Boss T-Rex ở Đợt 10, khải hoàn
     }
 
-    [DefaultExecutionOrder(-5)]
+    [DefaultExecutionOrder(-10)]
     public class PrehistoricGameplayManager : MonoBehaviour
     {
         public static PrehistoricGameplayManager Instance { get; private set; }
@@ -108,7 +108,8 @@ namespace LlamAcademy.Dinos.RoundManagement
         {
             if (Instance != null && Instance != this)
             {
-                Destroy(gameObject);
+                if (GetComponents<MonoBehaviour>().Length > 1) Destroy(this);
+                else Destroy(gameObject);
                 return;
             }
             Instance = this;
@@ -149,6 +150,14 @@ namespace LlamAcademy.Dinos.RoundManagement
             LocateBaseTarget();
             EnsureSpawnPoints();
             LoadDinoPrefabsIfNull();
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
         }
 
         private static void DisableStrayTransformImmediately(Transform t)
@@ -1442,32 +1451,32 @@ namespace LlamAcademy.Dinos.RoundManagement
 
         private void EnsureAudioManagerAndSettingsMenu()
         {
-            if (Audio.PrehistoricAudioManager.Instance == null)
+            if (Audio.PrehistoricAudioManager.Instance == null && FindFirstObjectByType<Audio.PrehistoricAudioManager>(FindObjectsInactive.Include) == null)
             {
                 GameObject audioGO = new GameObject("PrehistoricAudioManager");
                 audioGO.AddComponent<Audio.PrehistoricAudioManager>();
             }
-            if (UI.PrehistoricSettingsMenu.Instance == null)
+            if (UI.PrehistoricSettingsMenu.Instance == null && FindFirstObjectByType<UI.PrehistoricSettingsMenu>(FindObjectsInactive.Include) == null)
             {
                 GameObject settingsGO = new GameObject("PrehistoricSettingsMenu");
                 settingsGO.AddComponent<UI.PrehistoricSettingsMenu>();
             }
-            if (UI.PrehistoricMainMenu.Instance == null)
+            if (UI.PrehistoricMainMenu.Instance == null && FindFirstObjectByType<UI.PrehistoricMainMenu>(FindObjectsInactive.Include) == null)
             {
                 GameObject menuGO = new GameObject("PrehistoricMainMenu");
                 menuGO.AddComponent<UI.PrehistoricMainMenu>();
             }
-            if (AR.ARTabletopController.Instance == null)
+            if (AR.ARTabletopController.Instance == null && FindFirstObjectByType<AR.ARTabletopController>(FindObjectsInactive.Include) == null)
             {
                 GameObject arGO = new GameObject("ARTabletopController");
                 arGO.AddComponent<AR.ARTabletopController>();
             }
-            if (Save.PrehistoricSaveManager.Instance == null)
+            if (Save.PrehistoricSaveManager.Instance == null && FindFirstObjectByType<Save.PrehistoricSaveManager>(FindObjectsInactive.Include) == null)
             {
                 GameObject saveGO = new GameObject("PrehistoricSaveManager");
                 saveGO.AddComponent<Save.PrehistoricSaveManager>();
             }
-            if (UI.PrehistoricSaveLoadDialog.Instance == null)
+            if (UI.PrehistoricSaveLoadDialog.Instance == null && FindFirstObjectByType<UI.PrehistoricSaveLoadDialog>(FindObjectsInactive.Include) == null)
             {
                 UI.PrehistoricSaveLoadDialog.EnsureInstance();
             }
@@ -2443,12 +2452,14 @@ namespace LlamAcademy.Dinos.RoundManagement
             ShowAnnouncement($"★ CHIẾN THẮNG ĐỢT {_CurrentWave}! THƯỞNG +{rewardGold} VÀNG! ★", 4.0f);
             OnWaveCompleted?.Invoke(_CurrentWave, rewardGold);
             Audio.PrehistoricAudioManager.Instance?.PlayVictory();
-            // Tự động mở khóa bản đồ khi vượt qua Đợt 10 (Map 2) hoặc Đợt 20 (Map 3)
-            if (_CurrentWave >= 10)
+            // Tự động mở khóa bản đồ kế tiếp theo đúng bản đồ đang chiến đấu:
+            // - Đang ở Thung Lũng (Map 1) đạt Đợt 10 -> Mở Map 2 (Núi Dung Nham)
+            // - Đang ở Núi Dung Nham (Map 2) đạt Đợt 10 -> Mở Map 3 (Núi Băng Tuyết)
+            if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.AncientValley && _CurrentWave >= 10)
             {
                 Save.PrehistoricSaveManager.Instance?.UnlockMap(Environment.PrehistoricMapType.VolcanicGorge, PrehistoricGameMode.TowerDefense);
             }
-            if (_CurrentWave >= 20)
+            else if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.VolcanicGorge && _CurrentWave >= 10)
             {
                 Save.PrehistoricSaveManager.Instance?.UnlockMap(Environment.PrehistoricMapType.GlacialTundra, PrehistoricGameMode.TowerDefense);
             }
@@ -2483,11 +2494,11 @@ namespace LlamAcademy.Dinos.RoundManagement
             SetPhase(PrehistoricWavePhase.BuildingPhase);
             ResetPlayerAndCameraPosition();
 
-            if (_CurrentWave >= 10)
+            if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.AncientValley && _CurrentWave >= 10)
             {
                 Save.PrehistoricSaveManager.Instance?.UnlockMap(Environment.PrehistoricMapType.VolcanicGorge, PrehistoricGameMode.TowerDefense);
             }
-            if (_CurrentWave >= 20)
+            else if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.VolcanicGorge && _CurrentWave >= 10)
             {
                 Save.PrehistoricSaveManager.Instance?.UnlockMap(Environment.PrehistoricMapType.GlacialTundra, PrehistoricGameMode.TowerDefense);
             }
@@ -3608,7 +3619,7 @@ namespace LlamAcademy.Dinos.RoundManagement
 
             if (Save.PrehistoricSaveManager.Instance != null)
             {
-                var prof = Save.PrehistoricSaveManager.Instance.CurrentData.DefenseProfile;
+                var prof = Save.PrehistoricSaveManager.Instance.GetDefenseProfile(Environment.PrehistoricMapManager.CurrentMap);
                 if (prof != null)
                 {
                     prof.CurrentWave = 1;
@@ -3725,7 +3736,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             if (Save.PrehistoricSaveManager.Instance != null)
             {
                 Save.PrehistoricSaveManager.Instance.LoadSaveData();
-                var prof = Save.PrehistoricSaveManager.Instance.CurrentData.DefenseProfile;
+                var prof = Save.PrehistoricSaveManager.Instance.GetDefenseProfile(Environment.PrehistoricMapManager.CurrentMap);
                 if (prof != null)
                 {
                     targetWave = Mathf.Clamp(prof.CurrentWave, 1, _MaxWaves);
@@ -4545,7 +4556,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                     Audio.PrehistoricAudioManager.Instance?.PlayButtonClick();
                     Environment.PrehistoricMapManager.LoadMap(Environment.PrehistoricMapType.VolcanicGorge, () =>
                     {
-                        FullResetGame();
+                        PrehistoricGameplayManager.Instance?.StartNewDefenseGameFromMenu();
                     });
                 }
             }
@@ -4557,7 +4568,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                     Audio.PrehistoricAudioManager.Instance?.PlayButtonClick();
                     Environment.PrehistoricMapManager.LoadMap(Environment.PrehistoricMapType.GlacialTundra, () =>
                     {
-                        FullResetGame();
+                        PrehistoricGameplayManager.Instance?.StartNewDefenseGameFromMenu();
                     });
                 }
             }

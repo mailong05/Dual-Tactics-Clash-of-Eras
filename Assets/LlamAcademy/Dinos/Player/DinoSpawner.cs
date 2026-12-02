@@ -154,6 +154,10 @@ namespace LlamAcademy.Dinos.Player
             {
                 Camera = Camera.main;
             }
+            if (Visualization == null)
+            {
+                Visualization = FindFirstObjectByType<PlaceDinoVisualization>();
+            }
 
             // 1. Thu nhận tọa độ con trỏ (Touch hoặc Mouse)
             Vector2 pointerPos = Vector2.zero;
@@ -321,17 +325,17 @@ namespace LlamAcademy.Dinos.Player
                         ResourcesToSpend -= SpawnDino.Cost;
 
                         // Tính góc xoay hướng thẳng về căn cứ đối phương
-                        Quaternion spawnRot = Quaternion.identity;
-                        Transform targetBase = (PrehistoricGameModeManager.Instance != null && PrehistoricGameModeManager.Instance.VillageBase != null)
-                            ? PrehistoricGameModeManager.Instance.VillageBase.transform
-                            : ((RoundManager.Instance != null && RoundManager.Instance.DinoTarget != null) ? RoundManager.Instance.DinoTarget : null);
+                        Vector3 baseTargetPos = (PrehistoricGameModeManager.Instance != null && PrehistoricGameModeManager.Instance.VillageBase != null)
+                            ? PrehistoricGameModeManager.Instance.VillageBase.transform.position
+                            : ((RoundManager.Instance != null && RoundManager.Instance.DinoTarget != null)
+                                ? RoundManager.Instance.DinoTarget.position
+                                : new Vector3(-2.23f, 0f, -38.26f));
 
-                        if (targetBase != null)
-                        {
-                            Vector3 dir = targetBase.position - placePos;
-                            dir.y = 0;
-                            if (dir.sqrMagnitude > 0.01f) spawnRot = Quaternion.LookRotation(dir);
-                        }
+                        Vector3 dir = baseTargetPos - placePos;
+                        dir.y = 0;
+                        Quaternion spawnRot = (dir.sqrMagnitude > 0.01f)
+                            ? Quaternion.LookRotation(dir)
+                            : Quaternion.LookRotation(Vector3.back);
 
                         // Triệu hồi khủng long vào chiến trường tại vị trí đã căn chuẩn NavMesh
                         Unit.Unit spawnedDino = Instantiate(targetPrefab, placePos, spawnRot);

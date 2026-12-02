@@ -220,7 +220,8 @@ namespace LlamAcademy.Dinos.AI
             }
             else if (_instance != this)
             {
-                Destroy(gameObject);
+                if (GetComponents<MonoBehaviour>().Length > 1) Destroy(this);
+                else Destroy(gameObject);
             }
         }
 
@@ -234,7 +235,6 @@ namespace LlamAcademy.Dinos.AI
             if (_instance == this)
             {
                 _instance = null;
-                _isQuitting = true;
             }
         }
 

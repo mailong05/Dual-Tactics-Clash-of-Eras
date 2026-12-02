@@ -235,12 +235,36 @@ namespace LlamAcademy.Dinos.UI
             var saveMgr = PrehistoricSaveManager.Instance != null ? PrehistoricSaveManager.Instance : PrehistoricSaveManager.EnsureInstance();
             if (saveMgr != null)
             {
-                // Luôn hiển thị khe Tự Động Lưu (Auto-Save) trên đầu ở cả 2 chế độ Lưu và Tải
-                SaveSlotData autoSave = saveMgr.GetSlotData(ActiveTabMode, 0, isAutoSave: true);
-                if (autoSave != null && autoSave.WaveOrLevel > 0)
+                if (CurrentDialogMode == SaveLoadDialogMode.Save)
                 {
-                    DrawSlotCard(0, autoSave, isAutoSave: true);
-                    GUILayout.Space(6);
+                    // Khi đang Lưu: hiển thị khe Tự Động Lưu của bản đồ hiện tại
+                    SaveSlotData autoSave = saveMgr.GetAutoSaveSlotData(ActiveTabMode, LlamAcademy.Dinos.Environment.PrehistoricMapManager.CurrentMap);
+                    if (autoSave != null && autoSave.WaveOrLevel > 0)
+                    {
+                        DrawSlotCard(0, autoSave, isAutoSave: true);
+                        GUILayout.Space(6);
+                    }
+                }
+                else
+                {
+                    // Khi Tải game: hiển thị tất cả khe Tự Động Lưu theo từng bản đồ đã mở / có tiến trình
+                    for (int mapIdx = 0; mapIdx < PrehistoricSaveManager.MAP_COUNT; mapIdx++)
+                    {
+                        var mapType = (LlamAcademy.Dinos.Environment.PrehistoricMapType)mapIdx;
+                        bool hasMapRun = ActiveTabMode == PrehistoricGameMode.TowerDefense
+                            ? saveMgr.HasActiveDefenseSave(mapType)
+                            : saveMgr.HasActiveAssaultSave(mapType);
+
+                        if (mapIdx == 0 || hasMapRun)
+                        {
+                            SaveSlotData autoSave = saveMgr.GetAutoSaveSlotData(ActiveTabMode, mapType);
+                            if (autoSave != null && autoSave.WaveOrLevel > 0)
+                            {
+                                DrawSlotCard(0, autoSave, isAutoSave: true);
+                                GUILayout.Space(6);
+                            }
+                        }
+                    }
                 }
 
                 // Show Manual Slots 1 to 5
@@ -299,6 +323,7 @@ namespace LlamAcademy.Dinos.UI
             if (isOccupied)
             {
                 string modeLabel = slotData.Mode == PrehistoricGameMode.TowerDefense ? "Thủ Thành" : "Công Thành";
+                string mapName = LlamAcademy.Dinos.Environment.PrehistoricMapManager.GetMapDisplayName((LlamAcademy.Dinos.Environment.PrehistoricMapType)Mathf.Clamp(slotData.MapIndex, 0, 2));
                 string waveOrLevelLabel = slotData.Mode == PrehistoricGameMode.TowerDefense
                     ? $"<b><color=#00FFAA>ĐỢT {slotData.WaveOrLevel}</color></b>"
                     : $"<b><color=#FB923C>MÀN {slotData.WaveOrLevel}</color></b>";
@@ -309,7 +334,7 @@ namespace LlamAcademy.Dinos.UI
 
                 string healthLabel = $"❤️ Thành: <b>{slotData.BaseHealth}/{slotData.MaxBaseHealth} HP</b>";
 
-                GUILayout.Label($"<size=12>Chiến dịch: <b>{modeLabel}</b> | Tiến trình: {waveOrLevelLabel}</size>");
+                GUILayout.Label($"<size=12>Chiến dịch: <b>{modeLabel}</b> ({mapName}) | Tiến trình: {waveOrLevelLabel}</size>");
                 GUILayout.Label($"<size=11><color=#E2E8F0>{resourceLabel} | {healthLabel}</color></size>");
 
                 if (!string.IsNullOrEmpty(slotData.SavedTimestamp))

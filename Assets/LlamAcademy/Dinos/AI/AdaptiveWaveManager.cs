@@ -60,9 +60,9 @@ namespace LlamAcademy.Dinos.AI
 
         private void Awake()
         {
-            if (Instance != null)
+            if (Instance != null && Instance != this)
             {
-                Destroy(gameObject);
+                Destroy(this);
                 return;
             }
             Instance = this;
@@ -78,6 +78,10 @@ namespace LlamAcademy.Dinos.AI
 
         private void OnDestroy()
         {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
             if (RoundManager.Instance != null)
             {
                 RoundManager.Instance.OnGameStateChange -= HandleGameStateChange;

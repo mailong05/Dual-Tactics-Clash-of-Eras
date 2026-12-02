@@ -54,6 +54,7 @@ namespace LlamAcademy.Dinos.RoundManagement
         public void ClearActiveDinos() => ActiveDinos.Clear();
         private List<Defender> AliveDefenders = new();
         private bool IsEndingRound;
+        private bool _roundExplicitlySet;
 
         private void Awake()
         {
@@ -83,6 +84,7 @@ namespace LlamAcademy.Dinos.RoundManagement
 
         public void ResetRoundToStart()
         {
+            _roundExplicitlySet = true;
             CancelInvoke();
             Round = 1;
             State = GameState.Setup;
@@ -93,6 +95,7 @@ namespace LlamAcademy.Dinos.RoundManagement
 
         public void SetCurrentRound(int roundNumber)
         {
+            _roundExplicitlySet = true;
             CancelInvoke();
             Round = Mathf.Max(1, roundNumber);
             State = GameState.Setup;
@@ -120,11 +123,17 @@ namespace LlamAcademy.Dinos.RoundManagement
                 EnemyAIController.Instance.OnSpawnWall += OnSpawnWall;
                 EnemyAIController.Instance.OnWallDeath += OnWallDeath;
             }
-            Round = 1;
-            AddRoundResources();
+            if (!_roundExplicitlySet)
+            {
+                Round = 1;
+                AddRoundResources();
 
-            yield return null;
-            State = GameState.Setup;
+                yield return null;
+                if (!_roundExplicitlySet)
+                {
+                    State = GameState.Setup;
+                }
+            }
         }
 
         public void StartRound()

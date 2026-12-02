@@ -31,6 +31,15 @@ namespace LlamAcademy.Dinos.Environment
         private static Action _pendingOnLoaded = null;
         private static bool _isRegistered = false;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            _currentMap = PrehistoricMapType.AncientValley;
+            _pendingOnLoaded = null;
+            _isRegistered = false;
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
+        }
+
         public static PrehistoricMapType CurrentMap
         {
             get

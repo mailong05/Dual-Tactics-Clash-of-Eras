@@ -34,12 +34,20 @@ namespace LlamAcademy.Dinos.AI
 
         private void Awake()
         {
-            if (Instance != null)
+            if (Instance != null && Instance != this)
             {
-                Destroy(gameObject);
+                Destroy(this);
                 return;
             }
             Instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
         }
 
         public void RecordDeath(Vector3 position, int currentRound, string killerType = "Unknown")

@@ -55,11 +55,19 @@ namespace LlamAcademy.Dinos.AI
         private LineRenderer _flankerLineLeft;
         private LineRenderer _tankerLine;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            _instance = null;
+            s_isApplicationQuitting = false;
+        }
+
         private void Awake()
         {
             if (_instance != null && _instance != this)
             {
-                Destroy(gameObject);
+                if (GetComponents<MonoBehaviour>().Length > 1) Destroy(this);
+                else Destroy(gameObject);
                 return;
             }
             _instance = this;
@@ -94,7 +102,7 @@ namespace LlamAcademy.Dinos.AI
 
         private void OnDestroy()
         {
-            if (ThreatAwarePathfinding.Instance != null)
+            if (ThreatAwarePathfinding.HasInstance)
             {
                 ThreatAwarePathfinding.Instance.OnThreatFieldUpdated -= HandleThreatFieldUpdated;
             }

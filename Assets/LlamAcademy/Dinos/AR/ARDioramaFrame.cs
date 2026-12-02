@@ -41,6 +41,13 @@ namespace LlamAcademy.Dinos.AR
             private set => _instance = value;
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            _instance = null;
+            _isQuitting = false;
+        }
+
         private void OnApplicationQuit()
         {
             _isQuitting = true;
@@ -64,12 +71,13 @@ namespace LlamAcademy.Dinos.AR
 
         private void Awake()
         {
-            if (Instance != null && Instance != this)
+            if (_instance != null && _instance != this)
             {
-                Destroy(gameObject);
+                if (GetComponents<MonoBehaviour>().Length > 1) Destroy(this);
+                else Destroy(gameObject);
                 return;
             }
-            Instance = this;
+            _instance = this;
         }
 
         private void Start()
@@ -335,6 +343,10 @@ namespace LlamAcademy.Dinos.AR
             if (_pedestalRoot != null) Destroy(_pedestalRoot);
             if (_stoneMaterial != null) Destroy(_stoneMaterial);
             if (_shadowMatteMaterial != null) Destroy(_shadowMatteMaterial);
+            if (_instance == this)
+            {
+                _instance = null;
+            }
         }
     }
 }

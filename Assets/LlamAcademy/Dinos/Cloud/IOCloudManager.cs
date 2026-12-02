@@ -103,13 +103,66 @@ namespace LlamAcademy.Dinos.Cloud
 
         public bool IsUsingPublicHttpsCloud => ActiveCloudBaseUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
+        private struct PendingHostConfig
+        {
+            public bool HasData;
+            public string CloudBaseUrl;
+            public string PublicCloudFallbackUrl;
+            public float TimeoutSeconds;
+            public float CloudHttpsWakeupTimeout;
+            public bool EnableCloudAiPrediction;
+            public bool ShowCloudBadge;
+        }
+        private static PendingHostConfig _pendingHostConfig;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            Instance = null;
+            _pendingHostConfig = default;
+        }
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
             {
-                Destroy(gameObject);
+                // Chỉ hủy component IOCloudManager trùng lặp, KHÔNG hủy gameObject dùng chung ([Prehistoric TD Systems])!
+                Destroy(this);
                 return;
             }
+
+            // Nếu IOCloudManager đang nằm chung trên GameObject hệ thống cảnh ([Prehistoric TD Systems]),
+            // tách riêng ra GameObject [IOCloudManager] độc lập để DontDestroyOnLoad không kéo theo TowerPlacer / GameplayManager qua các scene!
+            if (GetComponents<MonoBehaviour>().Length > 1)
+            {
+                _pendingHostConfig = new PendingHostConfig
+                {
+                    HasData = true,
+                    CloudBaseUrl = CloudBaseUrl,
+                    PublicCloudFallbackUrl = PublicCloudFallbackUrl,
+                    TimeoutSeconds = TimeoutSeconds,
+                    CloudHttpsWakeupTimeout = CloudHttpsWakeupTimeout,
+                    EnableCloudAiPrediction = EnableCloudAiPrediction,
+                    ShowCloudBadge = ShowCloudBadge
+                };
+                GameObject dedicatedHost = new GameObject("[IOCloudManager]");
+                DontDestroyOnLoad(dedicatedHost);
+                dedicatedHost.AddComponent<IOCloudManager>();
+                Destroy(this);
+                return;
+            }
+
+            if (_pendingHostConfig.HasData)
+            {
+                CloudBaseUrl = _pendingHostConfig.CloudBaseUrl;
+                PublicCloudFallbackUrl = _pendingHostConfig.PublicCloudFallbackUrl;
+                TimeoutSeconds = _pendingHostConfig.TimeoutSeconds;
+                CloudHttpsWakeupTimeout = _pendingHostConfig.CloudHttpsWakeupTimeout;
+                EnableCloudAiPrediction = _pendingHostConfig.EnableCloudAiPrediction;
+                ShowCloudBadge = _pendingHostConfig.ShowCloudBadge;
+                _pendingHostConfig = default;
+            }
+
             Instance = this;
             DontDestroyOnLoad(gameObject);
 
@@ -170,6 +223,14 @@ namespace LlamAcademy.Dinos.Cloud
         private static string NormalizeUrl(string raw)
         {
             return string.IsNullOrWhiteSpace(raw) ? "" : raw.Trim().TrimEnd('/');
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
         }
 
         private void Start()

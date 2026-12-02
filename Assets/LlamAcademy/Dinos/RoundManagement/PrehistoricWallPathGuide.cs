@@ -56,6 +56,14 @@ namespace LlamAcademy.Dinos.RoundManagement
             Instance = this;
         }
 
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+        }
+
         private void OnEnable()
         {
             Instance = this;

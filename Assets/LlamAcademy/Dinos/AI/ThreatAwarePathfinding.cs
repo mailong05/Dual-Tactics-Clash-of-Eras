@@ -98,6 +98,13 @@ namespace LlamAcademy.Dinos.AI
             private set => _instance = value;
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            _instance = null;
+            s_isApplicationQuitting = false;
+        }
+
         public static ThreatAwarePathfinding EnsureInstance()
         {
             return Instance;
@@ -164,7 +171,8 @@ namespace LlamAcademy.Dinos.AI
         {
             if (_instance != null && _instance != this)
             {
-                Destroy(gameObject);
+                if (GetComponents<MonoBehaviour>().Length > 1) Destroy(this);
+                else Destroy(gameObject);
                 return;
             }
             _instance = this;

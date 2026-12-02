@@ -578,6 +578,12 @@ namespace LlamAcademy.Dinos.Unit
 
         }
 
+        protected override void OnDestroy()
+        {
+            s_ActiveDinos.Remove(this);
+            base.OnDestroy();
+        }
+
         private void HandleNavMeshUpdated()
 
         {
@@ -1526,13 +1532,24 @@ namespace LlamAcademy.Dinos.Unit
         }
 
         public static void ClearClipsCache()
-
         {
-
+            foreach (var kvp in s_GlbTemplateCache)
+            {
+                if (kvp.Value != null)
+                {
+                    Destroy(kvp.Value);
+                }
+            }
             s_ClipsCache.Clear();
-
             s_GlbTemplateCache.Clear();
+        }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticCaches()
+        {
+            s_ClipsCache.Clear();
+            s_GlbTemplateCache.Clear();
+            s_ActiveDinos.Clear();
         }
 
         private void EnsureMaterialsValid()
@@ -1837,9 +1854,25 @@ namespace LlamAcademy.Dinos.Unit
 
             }
 
-            // Nếu đã có Animator hoạt động với controller, dùng Mecanim trực tiếp
+            // Nếu đã có Animator hoạt động với controller, hoặc dùng dáng đi procedural 4 chân (SiegeDino), hoặc đã nạp sẵn Legacy clip chuẩn -> bỏ qua GLB async
 
             if (ModelAnimator != null && ModelAnimator.runtimeAnimatorController != null)
+
+            {
+
+                return;
+
+            }
+
+            if (this is SiegeDino || this is RunnerDino)
+
+            {
+
+                if (HasVisibleMesh()) return;
+
+            }
+
+            if (ModelLegacyAnimation != null && ModelLegacyAnimation.GetClipCount() > 0 && !string.IsNullOrEmpty(_WalkClipName))
 
             {
 
@@ -2119,19 +2152,33 @@ namespace LlamAcademy.Dinos.Unit
 
             {
 
-                Agent.isStopped = false;
+                if (Unit.IsCombatActive())
 
-                Agent.SetDestination(TargetBase.position);
+                {
+
+                    Agent.isStopped = false;
+
+                    Agent.SetDestination(TargetBase.position);
+
+                }
+
+                else
+
+                {
+
+                    Agent.isStopped = true;
+
+                }
 
                 if (ModelAnimator != null && ModelAnimator.enabled)
 
                 {
 
-                    SetAnimatorBoolIfExists(ModelAnimator, "IsMoving", true);
+                    SetAnimatorBoolIfExists(ModelAnimator, "IsMoving", Unit.IsCombatActive());
 
-                    SetAnimatorBoolIfExists(ModelAnimator, "Walk", true);
+                    SetAnimatorBoolIfExists(ModelAnimator, "Walk", Unit.IsCombatActive());
 
-                    SetAnimatorFloatIfExists(ModelAnimator, "Speed", MoveSpeed > 0 ? MoveSpeed : 2.5f);
+                    SetAnimatorFloatIfExists(ModelAnimator, "Speed", Unit.IsCombatActive() ? (MoveSpeed > 0 ? MoveSpeed : 2.5f) : 0f);
 
                 }
 
