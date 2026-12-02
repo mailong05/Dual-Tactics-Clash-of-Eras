@@ -54,7 +54,8 @@ namespace LlamAcademy.Dinos.Player
         {
             if (Instance != null && Instance != this)
             {
-                Destroy(gameObject);
+                if (GetComponents<MonoBehaviour>().Length > 1) Destroy(this);
+                else Destroy(gameObject);
                 return;
             }
             Instance = this;
@@ -329,6 +330,14 @@ namespace LlamAcademy.Dinos.Player
 
         private void HandlePlacementInteraction()
         {
+            if (PlayerCamera == null || !PlayerCamera.isActiveAndEnabled)
+            {
+                PlayerCamera = Camera.main;
+            }
+            if (Visualization == null)
+            {
+                Visualization = GetComponent<PlaceTowerVisualization>() ?? FindFirstObjectByType<PlaceTowerVisualization>();
+            }
             if (SelectedTower == null || Visualization == null || PlayerCamera == null) return;
 
             Vector2 pointerPos = Vector2.zero;
@@ -377,9 +386,21 @@ namespace LlamAcademy.Dinos.Player
             if (hasPointer)
             {
                 Ray ray = PlayerCamera.ScreenPointToRay(pointerPos);
-                if (Physics.Raycast(ray, out RaycastHit hit, float.MaxValue, GroundLayer))
+                bool hitGround = Physics.Raycast(ray, out RaycastHit hit, float.MaxValue, GroundLayer, QueryTriggerInteraction.Ignore);
+                Vector3 groundPoint = hit.point;
+                if (!hitGround)
                 {
-                    placePos = hit.point;
+                    Plane groundPlane = new Plane(Vector3.up, Vector3.zero);
+                    if (groundPlane.Raycast(ray, out float enterDist))
+                    {
+                        groundPoint = ray.GetPoint(enterDist);
+                        hitGround = true;
+                    }
+                }
+
+                if (hitGround)
+                {
+                    placePos = groundPoint;
 
                     // Căn chỉnh vị trí theo Lưới Thông Minh (Grid Snapping) nếu đang bật
                     if (_UseGridSnap)
@@ -388,7 +409,7 @@ namespace LlamAcademy.Dinos.Player
                         placePos.z = Mathf.Round(placePos.z / _GridSnapSize) * _GridSnapSize;
 
                         // Đo lại độ cao mặt đất chính xác tại tọa độ ô lưới đã làm tròn
-                        if (Physics.Raycast(new Vector3(placePos.x, hit.point.y + 10f, placePos.z), Vector3.down, out RaycastHit snapHit, 20f, GroundLayer))
+                        if (Physics.Raycast(new Vector3(placePos.x, groundPoint.y + 10f, placePos.z), Vector3.down, out RaycastHit snapHit, 20f, GroundLayer, QueryTriggerInteraction.Ignore))
                         {
                             placePos.y = snapHit.point.y;
                         }
@@ -404,7 +425,7 @@ namespace LlamAcademy.Dinos.Player
             {
                 // Mặc định ban đầu đưa preview ra trước camera
                 Ray centerRay = PlayerCamera.ViewportPointToRay(new Vector3(0.5f, 0.4f, 0f));
-                if (Physics.Raycast(centerRay, out RaycastHit cHit, float.MaxValue, GroundLayer))
+                if (Physics.Raycast(centerRay, out RaycastHit cHit, float.MaxValue, GroundLayer, QueryTriggerInteraction.Ignore))
                 {
                     placePos = cHit.point;
                     placePos.y = Mathf.Clamp(placePos.y, -0.5f, 1.5f);
@@ -764,10 +785,10 @@ namespace LlamAcademy.Dinos.Player
 
         private void DrawDesktopPlacementTooltip()
         {
-            float w = 580f;
+            float w = Mathf.Min(580f, Mobile.MobileUIHelper.ScreenWidth - 24f);
             float h = 60f;
-            float x = (Screen.width - w) / 2f;
-            float y = Screen.height - 110f;
+            float x = (Mobile.MobileUIHelper.ScreenWidth - w) / 2f;
+            float y = Mobile.MobileUIHelper.ScreenHeight - 110f;
 
             GUI.backgroundColor = new Color(0.12f, 0.16f, 0.22f, 0.92f);
             GUILayout.BeginArea(new Rect(x, y, w, h), GUI.skin.box);

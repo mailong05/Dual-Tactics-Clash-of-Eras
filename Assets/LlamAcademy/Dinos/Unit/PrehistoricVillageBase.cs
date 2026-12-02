@@ -31,6 +31,15 @@ namespace LlamAcademy.Dinos.Unit
             }
         }
 
+        protected override void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+            base.OnDestroy();
+        }
+
         protected override void Start()
         {
             base.Start();

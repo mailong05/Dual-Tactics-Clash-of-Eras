@@ -87,11 +87,18 @@ namespace LlamAcademy.Dinos.AR
         private Renderer _arGridRenderer;
         private Coroutine CameraInitRoutine;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            Instance = null;
+        }
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
             {
-                Destroy(gameObject);
+                if (GetComponents<MonoBehaviour>().Length > 1) Destroy(this);
+                else Destroy(gameObject);
                 return;
             }
             Instance = this;
@@ -1112,8 +1119,22 @@ namespace LlamAcademy.Dinos.AR
         {
             CleanupARFoundation();
             StopWebCamFeed();
+            if (ARControlPill != null)
+            {
+                Destroy(ARControlPill);
+                ARControlPill = null;
+            }
+            if (ARPlaneGrid != null)
+            {
+                Destroy(ARPlaneGrid);
+                ARPlaneGrid = null;
+            }
             if (_BackgroundQuad != null) Destroy(_BackgroundQuad);
             if (_BackgroundQuadMaterial != null) Destroy(_BackgroundQuadMaterial);
+            if (Instance == this)
+            {
+                Instance = null;
+            }
         }
 
         // =========================================================

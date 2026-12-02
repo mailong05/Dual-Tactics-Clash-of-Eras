@@ -25,6 +25,14 @@ namespace LlamAcademy.Dinos.Utility
             Instance = this;
         }
 
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+        }
+
         public ObjectPool<ParticleSystem> GetParticleSystemPoolFor(AttackTypeSO attack)
         {
             if (AttackPools.ContainsKey(attack)) return AttackPools[attack];

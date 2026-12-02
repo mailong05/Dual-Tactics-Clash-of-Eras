@@ -291,14 +291,19 @@ namespace LlamAcademy.Dinos.UI
                 GUILayout.Label($"<size=12><color=#94A3B8>Tên tài khoản (ID): <b>{cloudMgr.CurrentUsername}</b> | Máy chủ: <b>{cloudMgr.ActiveCloudBaseUrl}</b></color></size>");
 
                 var saveMgr = PrehistoricSaveManager.Instance;
-                int highestWave = saveMgr != null ? saveMgr.CurrentData.HighestWaveReached : 1;
-                int currentGold = saveMgr != null ? saveMgr.CurrentData.Gold : 500;
-                int currentMeat = saveMgr != null ? saveMgr.CurrentData.AssaultProfile.Meat : 500;
-                int assaultLvl = saveMgr != null ? saveMgr.CurrentData.AssaultProfile.HighestLevelReached : 1;
+                var activeMap = saveMgr != null ? saveMgr.ResolveActiveOrSelectedMap() : LlamAcademy.Dinos.Environment.PrehistoricMapType.AncientValley;
+                var defMapProf = saveMgr != null ? saveMgr.GetDefenseProfile(activeMap) : null;
+                var assMapProf = saveMgr != null ? saveMgr.GetAssaultProfile(activeMap) : null;
+                int highestWave = defMapProf != null ? defMapProf.HighestWaveReached : 1;
+                int currentGold = defMapProf != null ? defMapProf.Gold : 1200;
+                int currentMeat = assMapProf != null ? assMapProf.Meat : 500;
+                int assaultLvl = assMapProf != null ? assMapProf.HighestLevelReached : 1;
+                string mapLabel = LlamAcademy.Dinos.Environment.PrehistoricMapManager.GetMapDisplayName(activeMap);
 
                 GUILayout.Space(6);
-                GUILayout.Label($"⚔️ Tiến trình Thủ Thành: <b>Đợt {highestWave}</b> (Vàng: <b>{currentGold}g</b>)");
-                GUILayout.Label($"🦖 Tiến trình Công Thành: <b>Màn {assaultLvl}</b> (Thịt: <b>{currentMeat}</b>)");
+                GUILayout.Label($"🗺️ Bản đồ hiện tại: <b>{mapLabel}</b>");
+                GUILayout.Label($"⚔️ Tiến trình Thủ Thành ({mapLabel}): <b>Đợt {highestWave}</b> (Vàng: <b>{currentGold}g</b>)");
+                GUILayout.Label($"🦖 Tiến trình Công Thành ({mapLabel}): <b>Màn {assaultLvl}</b> (Thịt: <b>{currentMeat}</b>)");
 
                 GUILayout.Space(12);
 

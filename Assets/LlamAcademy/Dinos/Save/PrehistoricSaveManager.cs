@@ -71,16 +71,26 @@ namespace LlamAcademy.Dinos.Save
     public class SaveSlotsCollection
     {
         public System.Collections.Generic.List<SaveSlotData> slots = new System.Collections.Generic.List<SaveSlotData>();
+        // Tiến trình độc lập cho từng bản đồ (0 = AncientValley, 1 = VolcanicGorge, 2 = GlacialTundra)
+        // Đóng gói kèm trong slots_json để đồng bộ 100% qua IO Cloud Backend mà không cần đổi schema DB.
+        public DefenseSaveProfile[] mapDefenseProfiles = new DefenseSaveProfile[0];
+        public AssaultSaveProfile[] mapAssaultProfiles = new AssaultSaveProfile[0];
+        public int defenseUnlockedMapMax = 0;
+        public int assaultUnlockedMapMax = 0;
     }
 
     [Serializable]
     public class PrehistoricSaveData
     {
-        // 2 Bản lưu độc lập hoàn toàn cho 2 chế độ chơi
+        // Profile tổng hợp / của map đang hoạt động (giữ tương thích ngược cho UI & Cloud fields cũ)
         public DefenseSaveProfile DefenseProfile = new DefenseSaveProfile();
         public AssaultSaveProfile AssaultProfile = new AssaultSaveProfile();
 
-        // Danh sách các khe lưu (Auto-Save + Khe 1..5) lưu trong bộ nhớ & đồng bộ 100% lên Cloud
+        // Tiến trình độc lập hoàn toàn cho từng bản đồ: [0]=AncientValley, [1]=VolcanicGorge, [2]=GlacialTundra
+        public DefenseSaveProfile[] MapDefenseProfiles = new DefenseSaveProfile[3];
+        public AssaultSaveProfile[] MapAssaultProfiles = new AssaultSaveProfile[3];
+
+        // Danh sách các khe lưu (Auto-Save theo từng map + Khe 1..5) lưu trong bộ nhớ & đồng bộ 100% lên Cloud
         public SaveSlotsCollection SlotsCollection = new SaveSlotsCollection();
 
         public PrehistoricGameMode LastPlayedMode = PrehistoricGameMode.TowerDefense;
@@ -192,6 +202,13 @@ namespace LlamAcademy.Dinos.Save
             return Instance;
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            _instance = null;
+            s_isApplicationQuitting = false;
+        }
+
         public const int MAX_MANUAL_SLOTS = 5;
 
         private const string SAVE_FILE_NAME = "PrehistoricGameSave_v2.json";
@@ -241,16 +258,207 @@ namespace LlamAcademy.Dinos.Save
             return File.Exists(SaveFilePath) || File.Exists(LegacySaveFilePath);
         }
 
+        public const int MAP_COUNT = 3;
+
+        public PrehistoricMapType ResolveActiveOrSelectedMap()
+        {
+            if (UI.PrehistoricMainMenu.Instance != null && UI.PrehistoricMainMenu.Instance.IsOpen)
+            {
+                return UI.PrehistoricMainMenu.Instance.SelectedMap;
+            }
+            return PrehistoricMapManager.CurrentMap;
+        }
+
+        private static DefenseSaveProfile CreateDefaultDefenseProfile(int mapIdx, int unlockedMax = 0)
+        {
+            return new DefenseSaveProfile
+            {
+                CurrentWave = 1,
+                HighestWaveReached = 1,
+                Gold = 1200,
+                BaseHealth = 1000,
+                MaxBaseHealth = 1000,
+                TotalMonstersKilled = 0,
+                TotalScore = 0,
+                MapIndex = Mathf.Clamp(mapIdx, 0, MAP_COUNT - 1),
+                UnlockedMapMax = Mathf.Clamp(unlockedMax, 0, MAP_COUNT - 1),
+                HasActiveRun = false,
+                LastSavedTimestamp = ""
+            };
+        }
+
+        private static AssaultSaveProfile CreateDefaultAssaultProfile(int mapIdx, int unlockedMax = 0)
+        {
+            return new AssaultSaveProfile
+            {
+                AssaultLevel = 1,
+                HighestLevelReached = 1,
+                Meat = 500,
+                BaseHealth = 1000,
+                MaxBaseHealth = 1000,
+                MapIndex = Mathf.Clamp(mapIdx, 0, MAP_COUNT - 1),
+                UnlockedMapMax = Mathf.Clamp(unlockedMax, 0, MAP_COUNT - 1),
+                HasActiveRun = false,
+                LastSavedTimestamp = ""
+            };
+        }
+
+        private static DefenseSaveProfile CloneDefenseProfile(DefenseSaveProfile src, int fallbackMapIdx)
+        {
+            if (src == null) return CreateDefaultDefenseProfile(fallbackMapIdx);
+            return new DefenseSaveProfile
+            {
+                CurrentWave = Mathf.Max(1, src.CurrentWave),
+                HighestWaveReached = Mathf.Max(1, Mathf.Max(src.CurrentWave, src.HighestWaveReached)),
+                Gold = Mathf.Max(500, src.Gold),
+                BaseHealth = src.BaseHealth > 0 ? src.BaseHealth : 1000,
+                MaxBaseHealth = src.MaxBaseHealth > 0 ? src.MaxBaseHealth : 1000,
+                TotalMonstersKilled = Mathf.Max(0, src.TotalMonstersKilled),
+                TotalScore = Mathf.Max(0, src.TotalScore),
+                MapIndex = Mathf.Clamp(fallbackMapIdx, 0, MAP_COUNT - 1),
+                UnlockedMapMax = Mathf.Clamp(src.UnlockedMapMax, 0, MAP_COUNT - 1),
+                HasActiveRun = src.HasActiveRun,
+                LastSavedTimestamp = src.LastSavedTimestamp ?? ""
+            };
+        }
+
+        private static AssaultSaveProfile CloneAssaultProfile(AssaultSaveProfile src, int fallbackMapIdx)
+        {
+            if (src == null) return CreateDefaultAssaultProfile(fallbackMapIdx);
+            int lvl = Mathf.Max(1, src.AssaultLevel);
+            int fullHp = 1000 + (lvl - 1) * 350;
+            return new AssaultSaveProfile
+            {
+                AssaultLevel = lvl,
+                HighestLevelReached = Mathf.Max(1, Mathf.Max(lvl, src.HighestLevelReached)),
+                Meat = Mathf.Max(500, src.Meat),
+                BaseHealth = src.BaseHealth > 0 ? src.BaseHealth : fullHp,
+                MaxBaseHealth = src.MaxBaseHealth > 0 ? src.MaxBaseHealth : fullHp,
+                MapIndex = Mathf.Clamp(fallbackMapIdx, 0, MAP_COUNT - 1),
+                UnlockedMapMax = Mathf.Clamp(src.UnlockedMapMax, 0, MAP_COUNT - 1),
+                HasActiveRun = src.HasActiveRun,
+                LastSavedTimestamp = src.LastSavedTimestamp ?? ""
+            };
+        }
+
+        private static bool HasAnyDefenseProgress(DefenseSaveProfile p)
+        {
+            if (p == null) return false;
+            return p.HasActiveRun || p.CurrentWave > 1 || p.HighestWaveReached > 1 || p.TotalMonstersKilled > 0 || p.TotalScore > 0;
+        }
+
+        private static bool HasAnyAssaultProgress(AssaultSaveProfile p)
+        {
+            if (p == null) return false;
+            return p.HasActiveRun || p.AssaultLevel > 1 || p.HighestLevelReached > 1;
+        }
+
+        public DefenseSaveProfile GetDefenseProfile(PrehistoricMapType map)
+        {
+            EnsureProfilesInitialized();
+            int idx = Mathf.Clamp((int)map, 0, MAP_COUNT - 1);
+            if (CurrentData.MapDefenseProfiles[idx] == null)
+            {
+                int unlock = CurrentData.DefenseProfile != null ? CurrentData.DefenseProfile.UnlockedMapMax : CurrentData.UnlockedMapMax;
+                CurrentData.MapDefenseProfiles[idx] = CreateDefaultDefenseProfile(idx, unlock);
+            }
+            return CurrentData.MapDefenseProfiles[idx];
+        }
+
+        public AssaultSaveProfile GetAssaultProfile(PrehistoricMapType map)
+        {
+            EnsureProfilesInitialized();
+            int idx = Mathf.Clamp((int)map, 0, MAP_COUNT - 1);
+            if (CurrentData.MapAssaultProfiles[idx] == null)
+            {
+                int unlock = CurrentData.AssaultProfile != null ? CurrentData.AssaultProfile.UnlockedMapMax : CurrentData.UnlockedMapMax;
+                CurrentData.MapAssaultProfiles[idx] = CreateDefaultAssaultProfile(idx, unlock);
+            }
+            return CurrentData.MapAssaultProfiles[idx];
+        }
+
+        public static string GetAutoSaveSlotId(PrehistoricGameMode mode, PrehistoricMapType map)
+        {
+            string prefix = mode == PrehistoricGameMode.TowerDefense ? "defense" : "assault";
+            return $"{prefix}_autosave_map{Mathf.Clamp((int)map, 0, MAP_COUNT - 1)}";
+        }
+
         public bool HasActiveDefenseSave()
         {
-            if (CurrentData == null || CurrentData.DefenseProfile == null) return false;
-            return CurrentData.DefenseProfile.HasActiveRun || CurrentData.DefenseProfile.CurrentWave > 1 || CurrentData.DefenseProfile.HighestWaveReached > 1;
+            return HasActiveDefenseSave(ResolveActiveOrSelectedMap());
+        }
+
+        public bool HasActiveDefenseSave(PrehistoricMapType map)
+        {
+            var prof = GetDefenseProfile(map);
+            return prof != null && (prof.HasActiveRun || prof.CurrentWave > 1 || prof.HighestWaveReached > 1);
         }
 
         public bool HasActiveAssaultSave()
         {
-            if (CurrentData == null || CurrentData.AssaultProfile == null) return false;
-            return CurrentData.AssaultProfile.HasActiveRun || CurrentData.AssaultProfile.AssaultLevel > 1 || CurrentData.AssaultProfile.HighestLevelReached > 1;
+            return HasActiveAssaultSave(ResolveActiveOrSelectedMap());
+        }
+
+        public bool HasActiveAssaultSave(PrehistoricMapType map)
+        {
+            var prof = GetAssaultProfile(map);
+            return prof != null && (prof.HasActiveRun || prof.AssaultLevel > 1 || prof.HighestLevelReached > 1);
+        }
+
+        public int GetGlobalHighestDefenseWave()
+        {
+            EnsureProfilesInitialized();
+            int max = 1;
+            for (int i = 0; i < MAP_COUNT; i++)
+            {
+                if (CurrentData.MapDefenseProfiles[i] != null)
+                {
+                    max = Mathf.Max(max, CurrentData.MapDefenseProfiles[i].HighestWaveReached);
+                }
+            }
+            return max;
+        }
+
+        public int GetGlobalHighestAssaultLevel()
+        {
+            EnsureProfilesInitialized();
+            int max = 1;
+            for (int i = 0; i < MAP_COUNT; i++)
+            {
+                if (CurrentData.MapAssaultProfiles[i] != null)
+                {
+                    max = Mathf.Max(max, CurrentData.MapAssaultProfiles[i].HighestLevelReached);
+                }
+            }
+            return max;
+        }
+
+        public int GetTotalDefenseScoreAcrossMaps()
+        {
+            if (CurrentData?.MapDefenseProfiles == null) return CurrentData?.DefenseProfile?.TotalScore ?? 0;
+            int total = 0;
+            for (int i = 0; i < MAP_COUNT && i < CurrentData.MapDefenseProfiles.Length; i++)
+            {
+                if (CurrentData.MapDefenseProfiles[i] != null)
+                {
+                    total += Mathf.Max(0, CurrentData.MapDefenseProfiles[i].TotalScore);
+                }
+            }
+            return total;
+        }
+
+        public int GetTotalKillsAcrossMaps()
+        {
+            if (CurrentData?.MapDefenseProfiles == null) return CurrentData?.DefenseProfile?.TotalMonstersKilled ?? 0;
+            int total = 0;
+            for (int i = 0; i < MAP_COUNT && i < CurrentData.MapDefenseProfiles.Length; i++)
+            {
+                if (CurrentData.MapDefenseProfiles[i] != null)
+                {
+                    total += Mathf.Max(0, CurrentData.MapDefenseProfiles[i].TotalMonstersKilled);
+                }
+            }
+            return total;
         }
 
         private string GetActiveAccountUsername()
@@ -333,6 +541,8 @@ namespace LlamAcademy.Dinos.Save
             return CurrentData;
         }
 
+        private bool _isInitializingProfiles = false;
+
         private void EnsureProfilesInitialized()
         {
             if (CurrentData == null) CurrentData = new PrehistoricSaveData();
@@ -341,21 +551,219 @@ namespace LlamAcademy.Dinos.Save
             if (CurrentData.SlotsCollection == null) CurrentData.SlotsCollection = new SaveSlotsCollection();
             if (CurrentData.SlotsCollection.slots == null) CurrentData.SlotsCollection.slots = new System.Collections.Generic.List<SaveSlotData>();
 
-            bool reached10 = (CurrentData.DefenseProfile.HighestWaveReached >= 10 || CurrentData.DefenseProfile.CurrentWave >= 10 ||
-                              CurrentData.AssaultProfile.HighestLevelReached >= 10 || CurrentData.AssaultProfile.AssaultLevel >= 10);
-            if (reached10 && CurrentData.UnlockedMapMax < 1)
+            if (_isInitializingProfiles) return;
+            _isInitializingProfiles = true;
+            try
             {
-                CurrentData.UnlockedMapMax = 1;
-                SaveDataToDisk();
+                bool migrated = false;
+
+                // Đảm bảo mảng 3 bản đồ tồn tại đúng kích thước
+                if (CurrentData.MapDefenseProfiles == null || CurrentData.MapDefenseProfiles.Length != MAP_COUNT)
+                {
+                    var oldArr = CurrentData.MapDefenseProfiles;
+                    CurrentData.MapDefenseProfiles = new DefenseSaveProfile[MAP_COUNT];
+                    if (oldArr != null)
+                    {
+                        for (int i = 0; i < Mathf.Min(oldArr.Length, MAP_COUNT); i++)
+                        {
+                            if (oldArr[i] != null) CurrentData.MapDefenseProfiles[i] = CloneDefenseProfile(oldArr[i], i);
+                        }
+                    }
+                }
+
+                if (CurrentData.MapAssaultProfiles == null || CurrentData.MapAssaultProfiles.Length != MAP_COUNT)
+                {
+                    var oldArr = CurrentData.MapAssaultProfiles;
+                    CurrentData.MapAssaultProfiles = new AssaultSaveProfile[MAP_COUNT];
+                    if (oldArr != null)
+                    {
+                        for (int i = 0; i < Mathf.Min(oldArr.Length, MAP_COUNT); i++)
+                        {
+                            if (oldArr[i] != null) CurrentData.MapAssaultProfiles[i] = CloneAssaultProfile(oldArr[i], i);
+                        }
+                    }
+                }
+
+                // Kiểm tra xem đã có profile theo map hợp lệ chưa
+                bool hasAnyPerMapDef = false;
+                for (int i = 0; i < MAP_COUNT; i++)
+                {
+                    if (CurrentData.MapDefenseProfiles[i] != null && HasAnyDefenseProgress(CurrentData.MapDefenseProfiles[i]))
+                    {
+                        hasAnyPerMapDef = true;
+                        break;
+                    }
+                }
+
+                // Nếu chưa có trong CurrentData nhưng có trong SlotsCollection (tải từ Cloud), khôi phục ra
+                if (!hasAnyPerMapDef && CurrentData.SlotsCollection.mapDefenseProfiles != null && CurrentData.SlotsCollection.mapDefenseProfiles.Length > 0)
+                {
+                    for (int i = 0; i < Mathf.Min(CurrentData.SlotsCollection.mapDefenseProfiles.Length, MAP_COUNT); i++)
+                    {
+                        if (CurrentData.SlotsCollection.mapDefenseProfiles[i] != null)
+                        {
+                            CurrentData.MapDefenseProfiles[i] = CloneDefenseProfile(CurrentData.SlotsCollection.mapDefenseProfiles[i], i);
+                            hasAnyPerMapDef = true;
+                        }
+                    }
+                }
+
+                // Nếu là save cũ hoàn toàn chưa tách map: chuyển tiến trình cũ vào ĐÚNG 1 map (MapIndex, mặc định Map 0), giữ các map khác ở Đợt 1
+                if (!hasAnyPerMapDef && HasAnyDefenseProgress(CurrentData.DefenseProfile))
+                {
+                    int targetIdx = Mathf.Clamp(CurrentData.DefenseProfile.MapIndex, 0, MAP_COUNT - 1);
+                    CurrentData.MapDefenseProfiles[targetIdx] = CloneDefenseProfile(CurrentData.DefenseProfile, targetIdx);
+                    migrated = true;
+                }
+
+                bool hasAnyPerMapAss = false;
+                for (int i = 0; i < MAP_COUNT; i++)
+                {
+                    if (CurrentData.MapAssaultProfiles[i] != null && HasAnyAssaultProgress(CurrentData.MapAssaultProfiles[i]))
+                    {
+                        hasAnyPerMapAss = true;
+                        break;
+                    }
+                }
+
+                if (!hasAnyPerMapAss && CurrentData.SlotsCollection.mapAssaultProfiles != null && CurrentData.SlotsCollection.mapAssaultProfiles.Length > 0)
+                {
+                    for (int i = 0; i < Mathf.Min(CurrentData.SlotsCollection.mapAssaultProfiles.Length, MAP_COUNT); i++)
+                    {
+                        if (CurrentData.SlotsCollection.mapAssaultProfiles[i] != null)
+                        {
+                            CurrentData.MapAssaultProfiles[i] = CloneAssaultProfile(CurrentData.SlotsCollection.mapAssaultProfiles[i], i);
+                            hasAnyPerMapAss = true;
+                        }
+                    }
+                }
+
+                if (!hasAnyPerMapAss && HasAnyAssaultProgress(CurrentData.AssaultProfile))
+                {
+                    int targetIdx = Mathf.Clamp(CurrentData.AssaultProfile.MapIndex, 0, MAP_COUNT - 1);
+                    CurrentData.MapAssaultProfiles[targetIdx] = CloneAssaultProfile(CurrentData.AssaultProfile, targetIdx);
+                    migrated = true;
+                }
+
+                // Khởi tạo sạch cho các map chưa có dữ liệu (Đợt 1 / Màn 1)
+                int defUnlock = Mathf.Max(CurrentData.DefenseProfile.UnlockedMapMax, CurrentData.SlotsCollection.defenseUnlockedMapMax);
+                int assUnlock = Mathf.Max(CurrentData.AssaultProfile.UnlockedMapMax, CurrentData.SlotsCollection.assaultUnlockedMapMax);
+
+                for (int i = 0; i < MAP_COUNT; i++)
+                {
+                    if (CurrentData.MapDefenseProfiles[i] == null || CurrentData.MapDefenseProfiles[i].CurrentWave <= 0)
+                    {
+                        CurrentData.MapDefenseProfiles[i] = CreateDefaultDefenseProfile(i, defUnlock);
+                    }
+                    else
+                    {
+                        CurrentData.MapDefenseProfiles[i].MapIndex = i;
+                    }
+
+                    if (CurrentData.MapAssaultProfiles[i] == null || CurrentData.MapAssaultProfiles[i].AssaultLevel <= 0)
+                    {
+                        CurrentData.MapAssaultProfiles[i] = CreateDefaultAssaultProfile(i, assUnlock);
+                    }
+                    else
+                    {
+                        CurrentData.MapAssaultProfiles[i].MapIndex = i;
+                    }
+                }
+
+                // Kiểm tra mở khóa theo ĐÚNG tiến trình của từng map:
+                // - Map 1 đạt Đợt/Màn >= 10 => mở khóa Map 2
+                // - Map 2 (đã mở) đạt Đợt/Màn >= 10 => mở khóa Map 3
+                var defMap1 = CurrentData.MapDefenseProfiles[0];
+                var defMap2 = CurrentData.MapDefenseProfiles[1];
+                if ((defMap1.HighestWaveReached >= 10 || defMap1.CurrentWave >= 10) && defUnlock < 1)
+                {
+                    defUnlock = 1;
+                    migrated = true;
+                }
+                if (defUnlock >= 1 && (defMap2.HighestWaveReached >= 10 || defMap2.CurrentWave >= 10) && defUnlock < 2)
+                {
+                    defUnlock = 2;
+                    migrated = true;
+                }
+
+                var assMap1 = CurrentData.MapAssaultProfiles[0];
+                var assMap2 = CurrentData.MapAssaultProfiles[1];
+                if ((assMap1.HighestLevelReached >= 10 || assMap1.AssaultLevel >= 10) && assUnlock < 1)
+                {
+                    assUnlock = 1;
+                    migrated = true;
+                }
+                if (assUnlock >= 1 && (assMap2.HighestLevelReached >= 10 || assMap2.AssaultLevel >= 10) && assUnlock < 2)
+                {
+                    assUnlock = 2;
+                    migrated = true;
+                }
+
+                CurrentData.DefenseProfile.UnlockedMapMax = Mathf.Clamp(defUnlock, 0, MAP_COUNT - 1);
+                CurrentData.AssaultProfile.UnlockedMapMax = Mathf.Clamp(assUnlock, 0, MAP_COUNT - 1);
+                CurrentData.UnlockedMapMax = Mathf.Max(CurrentData.DefenseProfile.UnlockedMapMax, CurrentData.AssaultProfile.UnlockedMapMax);
+
+                for (int i = 0; i < MAP_COUNT; i++)
+                {
+                    CurrentData.MapDefenseProfiles[i].UnlockedMapMax = CurrentData.DefenseProfile.UnlockedMapMax;
+                    CurrentData.MapAssaultProfiles[i].UnlockedMapMax = CurrentData.AssaultProfile.UnlockedMapMax;
+                }
+
+                if (migrated)
+                {
+                    SaveDataToDisk();
+                }
+            }
+            finally
+            {
+                _isInitializingProfiles = false;
+            }
+        }
+
+        private void SyncAggregateProfiles(PrehistoricMapType activeMap)
+        {
+            EnsureProfilesInitialized();
+            var activeDef = GetDefenseProfile(activeMap);
+            var activeAss = GetAssaultProfile(activeMap);
+
+            int defUnlock = CurrentData.DefenseProfile != null ? CurrentData.DefenseProfile.UnlockedMapMax : 0;
+            int assUnlock = CurrentData.AssaultProfile != null ? CurrentData.AssaultProfile.UnlockedMapMax : 0;
+
+            if (activeDef != null)
+            {
+                CurrentData.DefenseProfile = CloneDefenseProfile(activeDef, (int)activeMap);
+                CurrentData.DefenseProfile.UnlockedMapMax = Mathf.Clamp(Mathf.Max(defUnlock, activeDef.UnlockedMapMax), 0, MAP_COUNT - 1);
+                // Giữ tổng điểm & tổng quái tiêu diệt qua tất cả map cho Leaderboard / hồ sơ tổng
+                CurrentData.DefenseProfile.TotalScore = GetTotalDefenseScoreAcrossMaps();
+                CurrentData.DefenseProfile.TotalMonstersKilled = GetTotalKillsAcrossMaps();
             }
 
-            bool reached20 = (CurrentData.DefenseProfile.HighestWaveReached >= 20 || CurrentData.DefenseProfile.CurrentWave >= 20 ||
-                              CurrentData.AssaultProfile.HighestLevelReached >= 20 || CurrentData.AssaultProfile.AssaultLevel >= 20);
-            if (reached20 && CurrentData.UnlockedMapMax < 2)
+            if (activeAss != null)
             {
-                CurrentData.UnlockedMapMax = 2;
-                SaveDataToDisk();
+                CurrentData.AssaultProfile = CloneAssaultProfile(activeAss, (int)activeMap);
+                CurrentData.AssaultProfile.UnlockedMapMax = Mathf.Clamp(Mathf.Max(assUnlock, activeAss.UnlockedMapMax), 0, MAP_COUNT - 1);
             }
+
+            CurrentData.UnlockedMapMax = Mathf.Max(CurrentData.DefenseProfile.UnlockedMapMax, CurrentData.AssaultProfile.UnlockedMapMax);
+        }
+
+        private void SyncMapProfilesIntoSlotsCollection()
+        {
+            if (CurrentData == null) return;
+            if (CurrentData.SlotsCollection == null) CurrentData.SlotsCollection = new SaveSlotsCollection();
+            if (CurrentData.SlotsCollection.slots == null) CurrentData.SlotsCollection.slots = new System.Collections.Generic.List<SaveSlotData>();
+
+            CurrentData.SlotsCollection.mapDefenseProfiles = new DefenseSaveProfile[MAP_COUNT];
+            CurrentData.SlotsCollection.mapAssaultProfiles = new AssaultSaveProfile[MAP_COUNT];
+            for (int i = 0; i < MAP_COUNT; i++)
+            {
+                var defP = CurrentData.MapDefenseProfiles != null && i < CurrentData.MapDefenseProfiles.Length ? CurrentData.MapDefenseProfiles[i] : null;
+                var assP = CurrentData.MapAssaultProfiles != null && i < CurrentData.MapAssaultProfiles.Length ? CurrentData.MapAssaultProfiles[i] : null;
+                CurrentData.SlotsCollection.mapDefenseProfiles[i] = CloneDefenseProfile(defP, i);
+                CurrentData.SlotsCollection.mapAssaultProfiles[i] = CloneAssaultProfile(assP, i);
+            }
+            CurrentData.SlotsCollection.defenseUnlockedMapMax = CurrentData.DefenseProfile != null ? CurrentData.DefenseProfile.UnlockedMapMax : 0;
+            CurrentData.SlotsCollection.assaultUnlockedMapMax = CurrentData.AssaultProfile != null ? CurrentData.AssaultProfile.UnlockedMapMax : 0;
         }
 
         public bool IsMapUnlocked(PrehistoricMapType map, PrehistoricGameMode? mode = null)
@@ -370,30 +778,36 @@ namespace LlamAcademy.Dinos.Save
 
             if (targetMode == PrehistoricGameMode.TowerDefense)
             {
-                if (CurrentData.DefenseProfile == null) return false;
+                var map1 = GetDefenseProfile(PrehistoricMapType.AncientValley);
+                var map2 = GetDefenseProfile(PrehistoricMapType.VolcanicGorge);
+                int unlockMax = CurrentData.DefenseProfile != null ? CurrentData.DefenseProfile.UnlockedMapMax : 0;
+                bool volcanicUnlocked = unlockMax >= 1 || map1.HighestWaveReached >= 10 || map1.CurrentWave >= 10;
+
                 if (map == PrehistoricMapType.VolcanicGorge)
                 {
-                    bool defensePassed = CurrentData.DefenseProfile.HighestWaveReached >= 10 || CurrentData.DefenseProfile.CurrentWave >= 10;
-                    return CurrentData.DefenseProfile.UnlockedMapMax >= 1 || defensePassed;
+                    return volcanicUnlocked;
                 }
                 if (map == PrehistoricMapType.GlacialTundra)
                 {
-                    bool defensePassed = CurrentData.DefenseProfile.HighestWaveReached >= 20 || CurrentData.DefenseProfile.CurrentWave >= 20;
-                    return CurrentData.DefenseProfile.UnlockedMapMax >= 2 || defensePassed;
+                    bool map2Passed = volcanicUnlocked && (map2.HighestWaveReached >= 10 || map2.CurrentWave >= 10);
+                    return unlockMax >= 2 || map2Passed;
                 }
             }
             else // DinoAssault
             {
-                if (CurrentData.AssaultProfile == null) return false;
+                var map1 = GetAssaultProfile(PrehistoricMapType.AncientValley);
+                var map2 = GetAssaultProfile(PrehistoricMapType.VolcanicGorge);
+                int unlockMax = CurrentData.AssaultProfile != null ? CurrentData.AssaultProfile.UnlockedMapMax : 0;
+                bool volcanicUnlocked = unlockMax >= 1 || map1.HighestLevelReached >= 10 || map1.AssaultLevel >= 10;
+
                 if (map == PrehistoricMapType.VolcanicGorge)
                 {
-                    bool assaultPassed = CurrentData.AssaultProfile.HighestLevelReached >= 10 || CurrentData.AssaultProfile.AssaultLevel >= 10;
-                    return CurrentData.AssaultProfile.UnlockedMapMax >= 1 || assaultPassed;
+                    return volcanicUnlocked;
                 }
                 if (map == PrehistoricMapType.GlacialTundra)
                 {
-                    bool assaultPassed = CurrentData.AssaultProfile.HighestLevelReached >= 20 || CurrentData.AssaultProfile.AssaultLevel >= 20;
-                    return CurrentData.AssaultProfile.UnlockedMapMax >= 2 || assaultPassed;
+                    bool map2Passed = volcanicUnlocked && (map2.HighestLevelReached >= 10 || map2.AssaultLevel >= 10);
+                    return unlockMax >= 2 || map2Passed;
                 }
             }
 
@@ -422,12 +836,26 @@ namespace LlamAcademy.Dinos.Save
                 {
                     CurrentData.DefenseProfile.UnlockedMapMax = required;
                 }
+                for (int i = 0; i < MAP_COUNT; i++)
+                {
+                    if (CurrentData.MapDefenseProfiles[i] != null && CurrentData.MapDefenseProfiles[i].UnlockedMapMax < required)
+                    {
+                        CurrentData.MapDefenseProfiles[i].UnlockedMapMax = required;
+                    }
+                }
             }
             else
             {
                 if (CurrentData.AssaultProfile != null && CurrentData.AssaultProfile.UnlockedMapMax < required)
                 {
                     CurrentData.AssaultProfile.UnlockedMapMax = required;
+                }
+                for (int i = 0; i < MAP_COUNT; i++)
+                {
+                    if (CurrentData.MapAssaultProfiles[i] != null && CurrentData.MapAssaultProfiles[i].UnlockedMapMax < required)
+                    {
+                        CurrentData.MapAssaultProfiles[i].UnlockedMapMax = required;
+                    }
                 }
             }
 
@@ -447,73 +875,98 @@ namespace LlamAcademy.Dinos.Save
             if (CurrentData?.SlotsCollection == null) CurrentData.SlotsCollection = new SaveSlotsCollection();
             if (CurrentData.SlotsCollection.slots == null) CurrentData.SlotsCollection.slots = new System.Collections.Generic.List<SaveSlotData>();
 
-            // Gieo mầm khe Auto-Save cho chế độ Thủ Thành nếu chưa có
-            if (CurrentData.DefenseProfile != null && CurrentData.DefenseProfile.CurrentWave >= 1)
+            // Dọn dẹp các auto-save cũ không phân biệt map nếu đã có bản theo từng map (di trú slotId sang _mapX)
+            for (int mapIdx = 0; mapIdx < MAP_COUNT; mapIdx++)
             {
-                var defAuto = CurrentData.SlotsCollection.slots.Find(s => s != null && s.Mode == PrehistoricGameMode.TowerDefense && s.IsAutoSave);
-                if (defAuto == null)
+                PrehistoricMapType mapEnum = (PrehistoricMapType)mapIdx;
+                string mapLabel = PrehistoricMapManager.GetMapDisplayName(mapEnum);
+
+                // 1. Auto-Save Thủ Thành theo mapIdx
+                var defProf = GetDefenseProfile(mapEnum);
+                if (defProf != null && (HasAnyDefenseProgress(defProf) || mapIdx == 0))
                 {
-                    int w = CurrentData.DefenseProfile.CurrentWave;
-                    int g = Mathf.Max(CurrentData.DefenseProfile.Gold, PrehistoricGameplayManager.GetDefenseStartingGoldForWave(w));
-                    CurrentData.SlotsCollection.slots.Add(new SaveSlotData
+                    string defAutoId = GetAutoSaveSlotId(PrehistoricGameMode.TowerDefense, mapEnum);
+                    var defAuto = CurrentData.SlotsCollection.slots.Find(s =>
+                        s != null && s.Mode == PrehistoricGameMode.TowerDefense && s.IsAutoSave &&
+                        (s.SlotId == defAutoId || (s.SlotId == "defense_autosave" && s.MapIndex == mapIdx)));
+
+                    if (defAuto == null)
                     {
-                        SlotId = "defense_autosave",
-                        SlotIndex = 0,
-                        Mode = PrehistoricGameMode.TowerDefense,
-                        IsAutoSave = true,
-                        WaveOrLevel = w,
-                        Resources = g,
-                        BaseHealth = 1000,
-                        MaxBaseHealth = 1000,
-                        ChiefName = CurrentData.PlayerChiefName,
-                        SavedTimestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
-                        HasActiveRun = CurrentData.DefenseProfile.HasActiveRun,
-                        CustomTitle = $"Tự động lưu - Đợt {w}"
-                    });
-                }
-                else
-                {
-                    if (CurrentData.DefenseProfile.CurrentWave != defAuto.WaveOrLevel)
+                        int w = Mathf.Max(1, defProf.CurrentWave);
+                        int g = Mathf.Max(defProf.Gold, PrehistoricGameplayManager.GetDefenseStartingGoldForWave(w));
+                        CurrentData.SlotsCollection.slots.Add(new SaveSlotData
+                        {
+                            SlotId = defAutoId,
+                            SlotIndex = 0,
+                            Mode = PrehistoricGameMode.TowerDefense,
+                            IsAutoSave = true,
+                            WaveOrLevel = w,
+                            Resources = g,
+                            BaseHealth = 1000,
+                            MaxBaseHealth = 1000,
+                            TotalMonstersKilled = defProf.TotalMonstersKilled,
+                            TotalScore = defProf.TotalScore,
+                            MapIndex = mapIdx,
+                            ChiefName = CurrentData.PlayerChiefName,
+                            SavedTimestamp = string.IsNullOrEmpty(defProf.LastSavedTimestamp) ? DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") : defProf.LastSavedTimestamp,
+                            HasActiveRun = defProf.HasActiveRun,
+                            CustomTitle = $"Tự động lưu - Đợt {w} ({mapLabel})"
+                        });
+                    }
+                    else
                     {
-                        defAuto.WaveOrLevel = CurrentData.DefenseProfile.CurrentWave;
-                        defAuto.Resources = Mathf.Max(CurrentData.DefenseProfile.Gold, PrehistoricGameplayManager.GetDefenseStartingGoldForWave(defAuto.WaveOrLevel));
-                        defAuto.CustomTitle = $"Tự động lưu - Đợt {defAuto.WaveOrLevel}";
+                        defAuto.SlotId = defAutoId;
+                        defAuto.MapIndex = mapIdx;
+                        if (defProf.CurrentWave != defAuto.WaveOrLevel)
+                        {
+                            defAuto.WaveOrLevel = defProf.CurrentWave;
+                            defAuto.Resources = Mathf.Max(defProf.Gold, PrehistoricGameplayManager.GetDefenseStartingGoldForWave(defAuto.WaveOrLevel));
+                            defAuto.CustomTitle = $"Tự động lưu - Đợt {defAuto.WaveOrLevel} ({mapLabel})";
+                        }
                     }
                 }
-            }
 
-            // Gieo mầm khe Auto-Save cho chế độ Công Thành nếu chưa có
-            if (CurrentData.AssaultProfile != null && CurrentData.AssaultProfile.AssaultLevel >= 1)
-            {
-                var assAuto = CurrentData.SlotsCollection.slots.Find(s => s != null && s.Mode == PrehistoricGameMode.DinoAssault && s.IsAutoSave);
-                if (assAuto == null)
+                // 2. Auto-Save Công Thành theo mapIdx
+                var assProf = GetAssaultProfile(mapEnum);
+                if (assProf != null && (HasAnyAssaultProgress(assProf) || mapIdx == 0))
                 {
-                    int l = CurrentData.AssaultProfile.AssaultLevel;
-                    int m = Mathf.Max(CurrentData.AssaultProfile.Meat, PrehistoricGameModeManager.GetFixedMeatForLevel(l));
-                    int hp = 1000 + (l - 1) * 350;
-                    CurrentData.SlotsCollection.slots.Add(new SaveSlotData
+                    string assAutoId = GetAutoSaveSlotId(PrehistoricGameMode.DinoAssault, mapEnum);
+                    var assAuto = CurrentData.SlotsCollection.slots.Find(s =>
+                        s != null && s.Mode == PrehistoricGameMode.DinoAssault && s.IsAutoSave &&
+                        (s.SlotId == assAutoId || (s.SlotId == "assault_autosave" && s.MapIndex == mapIdx)));
+
+                    if (assAuto == null)
                     {
-                        SlotId = "assault_autosave",
-                        SlotIndex = 0,
-                        Mode = PrehistoricGameMode.DinoAssault,
-                        IsAutoSave = true,
-                        WaveOrLevel = l,
-                        Resources = m,
-                        BaseHealth = hp,
-                        MaxBaseHealth = hp,
-                        ChiefName = CurrentData.PlayerChiefName,
-                        SavedTimestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
-                        HasActiveRun = CurrentData.AssaultProfile.HasActiveRun,
-                        CustomTitle = $"Tự động lưu - Màn {l}"
-                    });
-                }
-                else
-                {
-                    if (CurrentData.AssaultProfile.AssaultLevel != assAuto.WaveOrLevel)
+                        int l = Mathf.Max(1, assProf.AssaultLevel);
+                        int m = Mathf.Max(assProf.Meat, PrehistoricGameModeManager.GetFixedMeatForLevel(l));
+                        int hp = 1000 + (l - 1) * 350;
+                        CurrentData.SlotsCollection.slots.Add(new SaveSlotData
+                        {
+                            SlotId = assAutoId,
+                            SlotIndex = 0,
+                            Mode = PrehistoricGameMode.DinoAssault,
+                            IsAutoSave = true,
+                            WaveOrLevel = l,
+                            Resources = m,
+                            BaseHealth = hp,
+                            MaxBaseHealth = hp,
+                            MapIndex = mapIdx,
+                            ChiefName = CurrentData.PlayerChiefName,
+                            SavedTimestamp = string.IsNullOrEmpty(assProf.LastSavedTimestamp) ? DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") : assProf.LastSavedTimestamp,
+                            HasActiveRun = assProf.HasActiveRun,
+                            CustomTitle = $"Tự động lưu - Màn {l} ({mapLabel})"
+                        });
+                    }
+                    else
                     {
-                        assAuto.WaveOrLevel = CurrentData.AssaultProfile.AssaultLevel;
-                        assAuto.Resources = Mathf.Max(CurrentData.AssaultProfile.Meat, PrehistoricGameModeManager.GetFixedMeatForLevel(assAuto.WaveOrLevel));
-                        assAuto.CustomTitle = $"Tự động lưu - Màn {assAuto.WaveOrLevel}";
+                        assAuto.SlotId = assAutoId;
+                        assAuto.MapIndex = mapIdx;
+                        if (assProf.AssaultLevel != assAuto.WaveOrLevel)
+                        {
+                            assAuto.WaveOrLevel = assProf.AssaultLevel;
+                            assAuto.Resources = Mathf.Max(assProf.Meat, PrehistoricGameModeManager.GetFixedMeatForLevel(assAuto.WaveOrLevel));
+                            assAuto.CustomTitle = $"Tự động lưu - Màn {assAuto.WaveOrLevel} ({mapLabel})";
+                        }
                     }
                 }
             }
@@ -539,34 +992,55 @@ namespace LlamAcademy.Dinos.Save
             return s != null && s.WaveOrLevel > 0;
         }
 
+        public SaveSlotData GetAutoSaveSlotData(PrehistoricGameMode mode, PrehistoricMapType map)
+        {
+            EnsureProfilesInitialized();
+            if (CurrentData?.SlotsCollection?.slots == null) return null;
+
+            int mapIdx = Mathf.Clamp((int)map, 0, MAP_COUNT - 1);
+            string autoId = GetAutoSaveSlotId(mode, map);
+            var found = CurrentData.SlotsCollection.slots.Find(s =>
+                s != null && s.Mode == mode && s.IsAutoSave &&
+                (s.SlotId == autoId || s.MapIndex == mapIdx));
+            if (found != null && found.WaveOrLevel > 0) return found;
+
+            EnsureAutoSaveSlotPresent();
+            return CurrentData.SlotsCollection.slots.Find(s =>
+                s != null && s.Mode == mode && s.IsAutoSave &&
+                (s.SlotId == autoId || s.MapIndex == mapIdx));
+        }
+
         public SaveSlotData GetSlotData(PrehistoricGameMode mode, int slotIndex, bool isAutoSave = false)
         {
             EnsureProfilesInitialized();
             if (CurrentData?.SlotsCollection?.slots == null) return null;
 
             bool targetIsAuto = isAutoSave || slotIndex == 0;
-            var found = CurrentData.SlotsCollection.slots.Find(s => s != null && s.Mode == mode && s.IsAutoSave == targetIsAuto && (targetIsAuto || s.SlotIndex == slotIndex));
-            if (found != null && found.WaveOrLevel > 0) return found;
-
-            // Nếu là Auto-Save mà chưa có thì tạo ngay từ profile
             if (targetIsAuto)
             {
-                EnsureAutoSaveSlotPresent();
-                return CurrentData.SlotsCollection.slots.Find(s => s != null && s.Mode == mode && s.IsAutoSave);
+                return GetAutoSaveSlotData(mode, ResolveActiveOrSelectedMap());
             }
+
+            var found = CurrentData.SlotsCollection.slots.Find(s => s != null && s.Mode == mode && !s.IsAutoSave && s.SlotIndex == slotIndex);
+            if (found != null && found.WaveOrLevel > 0) return found;
 
             return null;
         }
 
-        public bool SaveToSlot(PrehistoricGameMode mode, int slotIndex, bool isAutoSave = false)
+        public bool SaveToSlot(PrehistoricGameMode mode, int slotIndex, bool isAutoSave = false, PrehistoricMapType? mapOverride = null)
         {
             EnsureProfilesInitialized();
             if (CurrentData.SlotsCollection == null) CurrentData.SlotsCollection = new SaveSlotsCollection();
             if (CurrentData.SlotsCollection.slots == null) CurrentData.SlotsCollection.slots = new System.Collections.Generic.List<SaveSlotData>();
 
+            bool isGameplayActive = !UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen;
+            PrehistoricMapType targetMap = mapOverride ?? (isGameplayActive ? PrehistoricMapManager.CurrentMap : ResolveActiveOrSelectedMap());
+            int mapIdx = Mathf.Clamp((int)targetMap, 0, MAP_COUNT - 1);
+            PrehistoricMapType mapEnum = (PrehistoricMapType)mapIdx;
+
             string prefix = mode == PrehistoricGameMode.TowerDefense ? "defense" : "assault";
             bool targetIsAuto = isAutoSave || slotIndex == 0;
-            string slotId = targetIsAuto ? $"{prefix}_autosave" : $"{prefix}_slot_{slotIndex}";
+            string slotId = targetIsAuto ? GetAutoSaveSlotId(mode, mapEnum) : $"{prefix}_slot_{slotIndex}";
 
             SaveSlotData slot = new SaveSlotData
             {
@@ -579,13 +1053,12 @@ namespace LlamAcademy.Dinos.Save
                 HasActiveRun = true
             };
 
-            bool isGameplayActive = !UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen;
-
             if (mode == PrehistoricGameMode.TowerDefense)
             {
+                var mapProf = GetDefenseProfile(mapEnum);
                 int wave = (isGameplayActive && PrehistoricGameplayManager.Instance != null) 
                     ? PrehistoricGameplayManager.Instance.CurrentWave 
-                    : (CurrentData.DefenseProfile != null && CurrentData.DefenseProfile.CurrentWave > 0 ? CurrentData.DefenseProfile.CurrentWave : 1);
+                    : (mapProf != null && mapProf.CurrentWave > 0 ? mapProf.CurrentWave : 1);
 
                 // Quy tắc chuẩn: Đã hoàn thành màn X (WaveCleared) -> lưu ở màn X + 1; Đang chơi hoặc thua -> lưu ở màn X
                 if (isGameplayActive && PrehistoricGameplayManager.Instance != null && PrehistoricGameplayManager.Instance.CurrentPhase == PrehistoricWavePhase.WaveCleared)
@@ -596,14 +1069,12 @@ namespace LlamAcademy.Dinos.Save
                 int maxHp = 1000;
                 int baseHp = 1000;
                 int waveBudget = PrehistoricGameplayManager.GetDefenseStartingGoldForWave(wave);
-                int killed = CurrentData.DefenseProfile.TotalMonstersKilled;
-                int highest = Mathf.Max(CurrentData.DefenseProfile.HighestWaveReached, wave);
+                int killed = mapProf.TotalMonstersKilled;
+                int highest = Mathf.Max(mapProf.HighestWaveReached, wave);
                 int score = (killed > 0 || highest > 1)
                     ? ((Mathf.Max(0, highest - 1) * 1000) + (killed * 25) + Mathf.Max(0, waveBudget - 1200))
                     : 0;
-                int mapIdx = isGameplayActive ? (int)PrehistoricMapManager.CurrentMap : Mathf.Clamp(CurrentData.DefenseProfile.MapIndex, 0, 2);
-                PrehistoricMapType mapEnum = (PrehistoricMapType)mapIdx;
-                bool activeFlag = (targetIsAuto && !isGameplayActive) ? CurrentData.DefenseProfile.HasActiveRun : true;
+                bool activeFlag = (targetIsAuto && !isGameplayActive) ? mapProf.HasActiveRun : true;
 
                 slot.WaveOrLevel = wave;
                 slot.Resources = waveBudget;
@@ -615,30 +1086,35 @@ namespace LlamAcademy.Dinos.Save
                 slot.HasActiveRun = activeFlag;
                 slot.CustomTitle = targetIsAuto ? $"Tự động lưu - Đợt {wave} ({PrehistoricMapManager.GetMapDisplayName(mapEnum)})" : $"Thủ Thành - Đợt {wave} ({PrehistoricMapManager.GetMapDisplayName(mapEnum)})";
 
-                // Đồng bộ cập nhật vào hồ sơ bộ nhớ
-                CurrentData.DefenseProfile.CurrentWave = wave;
-                CurrentData.DefenseProfile.HighestWaveReached = highest;
-                if (CurrentData.DefenseProfile.HighestWaveReached >= 10 && CurrentData.UnlockedMapMax < 1)
+                // Chỉ cập nhật đúng hồ sơ của mapEnum này!
+                mapProf.CurrentWave = wave;
+                mapProf.HighestWaveReached = highest;
+                mapProf.BaseHealth = baseHp;
+                mapProf.MaxBaseHealth = maxHp;
+                mapProf.Gold = waveBudget;
+                mapProf.TotalScore = score;
+                mapProf.MapIndex = mapIdx;
+                mapProf.HasActiveRun = activeFlag;
+                mapProf.LastSavedTimestamp = slot.SavedTimestamp;
+
+                if (mapEnum == PrehistoricMapType.AncientValley && highest >= 10 && CurrentData.DefenseProfile.UnlockedMapMax < 1)
                 {
-                    CurrentData.UnlockedMapMax = 1;
+                    CurrentData.DefenseProfile.UnlockedMapMax = 1;
                 }
-                if (CurrentData.DefenseProfile.HighestWaveReached >= 20 && CurrentData.UnlockedMapMax < 2)
+                if (mapEnum == PrehistoricMapType.VolcanicGorge && highest >= 10 && CurrentData.DefenseProfile.UnlockedMapMax < 2)
                 {
-                    CurrentData.UnlockedMapMax = 2;
+                    CurrentData.DefenseProfile.UnlockedMapMax = 2;
                 }
-                CurrentData.DefenseProfile.BaseHealth = baseHp;
-                CurrentData.DefenseProfile.MaxBaseHealth = maxHp;
-                CurrentData.DefenseProfile.Gold = waveBudget;
-                CurrentData.DefenseProfile.TotalScore = score;
-                CurrentData.DefenseProfile.MapIndex = mapIdx;
-                CurrentData.DefenseProfile.HasActiveRun = activeFlag;
-                CurrentData.DefenseProfile.LastSavedTimestamp = slot.SavedTimestamp;
+                mapProf.UnlockedMapMax = CurrentData.DefenseProfile.UnlockedMapMax;
+
+                SyncAggregateProfiles(mapEnum);
             }
             else
             {
+                var mapProf = GetAssaultProfile(mapEnum);
                 int level = (isGameplayActive && PrehistoricGameModeManager.Instance != null) 
                     ? PrehistoricGameModeManager.Instance.AssaultLevel 
-                    : (CurrentData.AssaultProfile != null && CurrentData.AssaultProfile.AssaultLevel > 0 ? CurrentData.AssaultProfile.AssaultLevel : 1);
+                    : (mapProf != null && mapProf.AssaultLevel > 0 ? mapProf.AssaultLevel : 1);
 
                 // Quy tắc chuẩn: Đã hoàn thành màn X (Victory) -> lưu ở màn X + 1; Đang chơi hoặc thua -> lưu ở màn X
                 if (isGameplayActive && PrehistoricGameModeManager.Instance != null && PrehistoricGameModeManager.Instance.AssaultPhase == PrehistoricAssaultPhase.Victory)
@@ -648,9 +1124,7 @@ namespace LlamAcademy.Dinos.Save
 
                 int targetMeat = PrehistoricGameModeManager.GetFixedMeatForLevel(level);
                 int fullHp = 1000 + (level - 1) * 350;
-                int mapIdx = isGameplayActive ? (int)PrehistoricMapManager.CurrentMap : Mathf.Clamp(CurrentData.AssaultProfile.MapIndex, 0, 2);
-                PrehistoricMapType mapEnum = (PrehistoricMapType)mapIdx;
-                bool activeFlag = (targetIsAuto && !isGameplayActive) ? CurrentData.AssaultProfile.HasActiveRun : true;
+                bool activeFlag = (targetIsAuto && !isGameplayActive) ? mapProf.HasActiveRun : true;
 
                 slot.WaveOrLevel = level;
                 slot.Resources = targetMeat;
@@ -660,34 +1134,70 @@ namespace LlamAcademy.Dinos.Save
                 slot.HasActiveRun = activeFlag;
                 slot.CustomTitle = targetIsAuto ? $"Tự động lưu - Màn {level} ({PrehistoricMapManager.GetMapDisplayName(mapEnum)})" : $"Công Thành - Màn {level} ({PrehistoricMapManager.GetMapDisplayName(mapEnum)})";
 
-                // Đồng bộ cập nhật vào hồ sơ bộ nhớ
-                CurrentData.AssaultProfile.AssaultLevel = level;
-                CurrentData.AssaultProfile.HighestLevelReached = Mathf.Max(CurrentData.AssaultProfile.HighestLevelReached, level);
-                CurrentData.AssaultProfile.Meat = targetMeat;
-                CurrentData.AssaultProfile.BaseHealth = fullHp;
-                CurrentData.AssaultProfile.MaxBaseHealth = fullHp;
-                CurrentData.AssaultProfile.MapIndex = mapIdx;
-                CurrentData.AssaultProfile.HasActiveRun = activeFlag;
-                CurrentData.AssaultProfile.LastSavedTimestamp = slot.SavedTimestamp;
+                // Chỉ cập nhật đúng hồ sơ của mapEnum này!
+                mapProf.AssaultLevel = level;
+                mapProf.HighestLevelReached = Mathf.Max(mapProf.HighestLevelReached, level);
+                mapProf.Meat = targetMeat;
+                mapProf.BaseHealth = fullHp;
+                mapProf.MaxBaseHealth = fullHp;
+                mapProf.MapIndex = mapIdx;
+                mapProf.HasActiveRun = activeFlag;
+                mapProf.LastSavedTimestamp = slot.SavedTimestamp;
+
+                if (mapEnum == PrehistoricMapType.AncientValley && mapProf.HighestLevelReached >= 10 && CurrentData.AssaultProfile.UnlockedMapMax < 1)
+                {
+                    CurrentData.AssaultProfile.UnlockedMapMax = 1;
+                }
+                if (mapEnum == PrehistoricMapType.VolcanicGorge && mapProf.HighestLevelReached >= 10 && CurrentData.AssaultProfile.UnlockedMapMax < 2)
+                {
+                    CurrentData.AssaultProfile.UnlockedMapMax = 2;
+                }
+                mapProf.UnlockedMapMax = CurrentData.AssaultProfile.UnlockedMapMax;
+
+                SyncAggregateProfiles(mapEnum);
             }
 
-            // Cập nhật khe vào SlotsCollection
-            CurrentData.SlotsCollection.slots.RemoveAll(s => s != null && s.Mode == mode && s.IsAutoSave == targetIsAuto && (targetIsAuto || s.SlotIndex == (targetIsAuto ? 0 : slotIndex)));
+            // Cập nhật khe vào SlotsCollection (AutoSave tách riêng theo map; Manual slot theo SlotIndex)
+            if (targetIsAuto)
+            {
+                CurrentData.SlotsCollection.slots.RemoveAll(s =>
+                    s != null && s.Mode == mode && s.IsAutoSave &&
+                    (s.SlotId == slotId || s.MapIndex == mapIdx || s.SlotId == $"{prefix}_autosave"));
+            }
+            else
+            {
+                CurrentData.SlotsCollection.slots.RemoveAll(s =>
+                    s != null && s.Mode == mode && !s.IsAutoSave && s.SlotIndex == slotIndex);
+            }
             CurrentData.SlotsCollection.slots.Add(slot);
 
             SaveDataToDisk();
             AutoSyncToCloudIfOnline();
-            Debug.Log($"<color=green>[SaveSystem]</color> Đã lưu Khe: {slotId} (Mode: {mode}, Wave/Lvl: {slot.WaveOrLevel}, Res: {slot.Resources}) lên Cloud!");
+            Debug.Log($"<color=green>[SaveSystem]</color> Đã lưu Khe: {slotId} (Mode: {mode}, Map: {mapEnum}, Wave/Lvl: {slot.WaveOrLevel}, Res: {slot.Resources}) lên Cloud!");
             return true;
         }
 
-        public bool DeleteSlot(PrehistoricGameMode mode, int slotIndex, bool isAutoSave = false)
+        public bool DeleteSlot(PrehistoricGameMode mode, int slotIndex, bool isAutoSave = false, PrehistoricMapType? mapOverride = null)
         {
             EnsureProfilesInitialized();
             if (CurrentData?.SlotsCollection?.slots == null) return false;
 
             bool targetIsAuto = isAutoSave || slotIndex == 0;
-            int removed = CurrentData.SlotsCollection.slots.RemoveAll(s => s != null && s.Mode == mode && s.IsAutoSave == targetIsAuto && (targetIsAuto || s.SlotIndex == slotIndex));
+            int removed;
+            if (targetIsAuto)
+            {
+                PrehistoricMapType map = mapOverride ?? ResolveActiveOrSelectedMap();
+                string autoId = GetAutoSaveSlotId(mode, map);
+                int mapIdx = Mathf.Clamp((int)map, 0, MAP_COUNT - 1);
+                removed = CurrentData.SlotsCollection.slots.RemoveAll(s =>
+                    s != null && s.Mode == mode && s.IsAutoSave &&
+                    (s.SlotId == autoId || s.MapIndex == mapIdx));
+            }
+            else
+            {
+                removed = CurrentData.SlotsCollection.slots.RemoveAll(s =>
+                    s != null && s.Mode == mode && !s.IsAutoSave && s.SlotIndex == slotIndex);
+            }
             if (removed > 0)
             {
                 SaveDataToDisk();
@@ -702,7 +1212,8 @@ namespace LlamAcademy.Dinos.Save
         {
             if (slot == null) return;
 
-            PrehistoricMapType targetMap = (PrehistoricMapType)slot.MapIndex;
+            int clampedMapIdx = Mathf.Clamp(slot.MapIndex, 0, MAP_COUNT - 1);
+            PrehistoricMapType targetMap = (PrehistoricMapType)clampedMapIdx;
             PrehistoricMapManager.LoadMap(targetMap, () =>
             {
                 if (slot.Mode == PrehistoricGameMode.TowerDefense)
@@ -711,15 +1222,18 @@ namespace LlamAcademy.Dinos.Save
                     int minWaveBudget = PrehistoricGameplayManager.GetDefenseStartingGoldForWave(targetWave);
                     int finalGold = Mathf.Max(slot.Resources, minWaveBudget);
 
-                    CurrentData.DefenseProfile.CurrentWave = targetWave;
-                    CurrentData.DefenseProfile.Gold = finalGold;
-                    CurrentData.DefenseProfile.BaseHealth = 1000;
-                    CurrentData.DefenseProfile.MaxBaseHealth = 1000;
-                    CurrentData.DefenseProfile.TotalMonstersKilled = slot.TotalMonstersKilled;
-                    CurrentData.DefenseProfile.TotalScore = slot.TotalScore;
-                    CurrentData.DefenseProfile.MapIndex = slot.MapIndex;
-                    CurrentData.DefenseProfile.HasActiveRun = true;
+                    var mapProf = GetDefenseProfile(targetMap);
+                    mapProf.CurrentWave = targetWave;
+                    mapProf.HighestWaveReached = Mathf.Max(mapProf.HighestWaveReached, targetWave);
+                    mapProf.Gold = finalGold;
+                    mapProf.BaseHealth = 1000;
+                    mapProf.MaxBaseHealth = 1000;
+                    mapProf.TotalMonstersKilled = Mathf.Max(mapProf.TotalMonstersKilled, slot.TotalMonstersKilled);
+                    mapProf.TotalScore = Mathf.Max(mapProf.TotalScore, slot.TotalScore);
+                    mapProf.MapIndex = clampedMapIdx;
+                    mapProf.HasActiveRun = true;
                     CurrentData.LastPlayedMode = PrehistoricGameMode.TowerDefense;
+                    SyncAggregateProfiles(targetMap);
 
                     SaveDataToDisk();
                     AutoSyncToCloudIfOnline();
@@ -736,13 +1250,16 @@ namespace LlamAcademy.Dinos.Save
                     int targetMeat = Mathf.Max(slot.Resources, PrehistoricGameModeManager.GetFixedMeatForLevel(targetLevel));
                     int fullBaseHp = 1000 + (targetLevel - 1) * 350;
 
-                    CurrentData.AssaultProfile.AssaultLevel = targetLevel;
-                    CurrentData.AssaultProfile.Meat = targetMeat;
-                    CurrentData.AssaultProfile.BaseHealth = fullBaseHp;
-                    CurrentData.AssaultProfile.MaxBaseHealth = fullBaseHp;
-                    CurrentData.AssaultProfile.MapIndex = slot.MapIndex;
-                    CurrentData.AssaultProfile.HasActiveRun = true;
+                    var mapProf = GetAssaultProfile(targetMap);
+                    mapProf.AssaultLevel = targetLevel;
+                    mapProf.HighestLevelReached = Mathf.Max(mapProf.HighestLevelReached, targetLevel);
+                    mapProf.Meat = targetMeat;
+                    mapProf.BaseHealth = fullBaseHp;
+                    mapProf.MaxBaseHealth = fullBaseHp;
+                    mapProf.MapIndex = clampedMapIdx;
+                    mapProf.HasActiveRun = true;
                     CurrentData.LastPlayedMode = PrehistoricGameMode.DinoAssault;
+                    SyncAggregateProfiles(targetMap);
 
                     SaveDataToDisk();
                     AutoSyncToCloudIfOnline();
@@ -791,9 +1308,11 @@ namespace LlamAcademy.Dinos.Save
         {
             EnsureProfilesInitialized();
 
+            PrehistoricMapType activeMap = PrehistoricMapManager.CurrentMap;
             bool isGameplayActive = !UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen;
             if (isGameplayActive && PrehistoricGameplayManager.Instance != null)
             {
+                var mapProf = GetDefenseProfile(activeMap);
                 int wave = PrehistoricGameplayManager.Instance.CurrentWave;
                 if (PrehistoricGameplayManager.Instance.CurrentPhase == PrehistoricWavePhase.WaveCleared)
                 {
@@ -814,47 +1333,54 @@ namespace LlamAcademy.Dinos.Save
                     ? waveBudget
                     : Mathf.Max(currentGold, waveBudget);
 
-                CurrentData.DefenseProfile.CurrentWave = wave;
-                CurrentData.DefenseProfile.HighestWaveReached = Mathf.Max(CurrentData.DefenseProfile.HighestWaveReached, wave);
-                if (CurrentData.DefenseProfile.HighestWaveReached >= 10 && CurrentData.UnlockedMapMax < 1)
+                mapProf.CurrentWave = wave;
+                mapProf.HighestWaveReached = Mathf.Max(mapProf.HighestWaveReached, wave);
+                mapProf.MapIndex = (int)activeMap;
+                mapProf.BaseHealth = baseHp;
+                mapProf.MaxBaseHealth = maxHp;
+                mapProf.Gold = gold;
+                mapProf.HasActiveRun = hasActiveRun;
+
+                // Điểm của riêng map này; tài khoản mới chưa chơi thì điểm luôn = 0
+                if (mapProf.TotalMonstersKilled > 0 || mapProf.HighestWaveReached > 1)
                 {
-                    CurrentData.UnlockedMapMax = 1;
-                }
-                if (CurrentData.DefenseProfile.HighestWaveReached >= 20 && CurrentData.UnlockedMapMax < 2)
-                {
-                    CurrentData.UnlockedMapMax = 2;
-                }
-                CurrentData.DefenseProfile.UnlockedMapMax = Mathf.Max(CurrentData.DefenseProfile.UnlockedMapMax, CurrentData.UnlockedMapMax);
-                CurrentData.DefenseProfile.MapIndex = (int)PrehistoricMapManager.CurrentMap;
-                CurrentData.DefenseProfile.BaseHealth = baseHp;
-                CurrentData.DefenseProfile.MaxBaseHealth = maxHp;
-                CurrentData.DefenseProfile.Gold = gold;
-                CurrentData.DefenseProfile.HasActiveRun = hasActiveRun;
-                // Điểm chỉ được tính khi đã bắt đầu chơi (diệt quái hoặc vượt qua đợt 1); tài khoản mới chưa chơi thì điểm luôn = 0
-                if (CurrentData.DefenseProfile.TotalMonstersKilled > 0 || CurrentData.DefenseProfile.HighestWaveReached > 1)
-                {
-                    int clearedWaves = Mathf.Max(0, CurrentData.DefenseProfile.HighestWaveReached - 1);
-                    CurrentData.DefenseProfile.TotalScore = (clearedWaves * 1000) + (CurrentData.DefenseProfile.TotalMonstersKilled * 25) + Mathf.Max(0, gold - 1200);
+                    int clearedWaves = Mathf.Max(0, mapProf.HighestWaveReached - 1);
+                    mapProf.TotalScore = (clearedWaves * 1000) + (mapProf.TotalMonstersKilled * 25) + Mathf.Max(0, gold - 1200);
                 }
                 else
                 {
-                    CurrentData.DefenseProfile.TotalScore = 0;
+                    mapProf.TotalScore = 0;
                 }
+
+                if (activeMap == PrehistoricMapType.AncientValley && mapProf.HighestWaveReached >= 10 && CurrentData.DefenseProfile.UnlockedMapMax < 1)
+                {
+                    CurrentData.DefenseProfile.UnlockedMapMax = 1;
+                }
+                if (activeMap == PrehistoricMapType.VolcanicGorge && mapProf.HighestWaveReached >= 10 && CurrentData.DefenseProfile.UnlockedMapMax < 2)
+                {
+                    CurrentData.DefenseProfile.UnlockedMapMax = 2;
+                }
+                mapProf.UnlockedMapMax = CurrentData.DefenseProfile.UnlockedMapMax;
+
+                SyncAggregateProfiles(activeMap);
             }
 
             SaveDataToDisk();
-            SaveToSlot(PrehistoricGameMode.TowerDefense, 0, isAutoSave: true);
+            SaveToSlot(PrehistoricGameMode.TowerDefense, 0, isAutoSave: true, mapOverride: activeMap);
             AutoSyncToCloudIfOnline();
-            Debug.Log($"<color=green>[SaveSystem]</color> Auto-Saved Defense Run: Wave {CurrentData.DefenseProfile.CurrentWave}, Gold {CurrentData.DefenseProfile.Gold}g, Active: {hasActiveRun}");
+            var savedProf = GetDefenseProfile(activeMap);
+            Debug.Log($"<color=green>[SaveSystem]</color> Auto-Saved Defense Run ({activeMap}): Wave {savedProf.CurrentWave}, Gold {savedProf.Gold}g, Active: {hasActiveRun}");
         }
 
         public void AutoSaveAssaultRun(bool hasActiveRun = true)
         {
             EnsureProfilesInitialized();
 
+            PrehistoricMapType activeMap = PrehistoricMapManager.CurrentMap;
             bool isGameplayActive = !UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen;
             if (isGameplayActive && PrehistoricGameModeManager.Instance != null)
             {
+                var mapProf = GetAssaultProfile(activeMap);
                 int level = PrehistoricGameModeManager.Instance.AssaultLevel;
                 if (PrehistoricGameModeManager.Instance.AssaultPhase == PrehistoricAssaultPhase.Victory)
                 {
@@ -875,20 +1401,32 @@ namespace LlamAcademy.Dinos.Save
                     maxHp = PrehistoricVillageBase.Instance.MaxHealth > 0 ? PrehistoricVillageBase.Instance.MaxHealth : fullHp;
                 }
 
-                CurrentData.AssaultProfile.AssaultLevel = level;
-                CurrentData.AssaultProfile.HighestLevelReached = Mathf.Max(CurrentData.AssaultProfile.HighestLevelReached, level);
-                CurrentData.AssaultProfile.UnlockedMapMax = Mathf.Max(CurrentData.AssaultProfile.UnlockedMapMax, CurrentData.UnlockedMapMax);
-                CurrentData.AssaultProfile.MapIndex = (int)PrehistoricMapManager.CurrentMap;
-                CurrentData.AssaultProfile.Meat = meat;
-                CurrentData.AssaultProfile.BaseHealth = baseHp;
-                CurrentData.AssaultProfile.MaxBaseHealth = maxHp;
-                CurrentData.AssaultProfile.HasActiveRun = hasActiveRun;
+                mapProf.AssaultLevel = level;
+                mapProf.HighestLevelReached = Mathf.Max(mapProf.HighestLevelReached, level);
+                mapProf.MapIndex = (int)activeMap;
+                mapProf.Meat = meat;
+                mapProf.BaseHealth = baseHp;
+                mapProf.MaxBaseHealth = maxHp;
+                mapProf.HasActiveRun = hasActiveRun;
+
+                if (activeMap == PrehistoricMapType.AncientValley && mapProf.HighestLevelReached >= 10 && CurrentData.AssaultProfile.UnlockedMapMax < 1)
+                {
+                    CurrentData.AssaultProfile.UnlockedMapMax = 1;
+                }
+                if (activeMap == PrehistoricMapType.VolcanicGorge && mapProf.HighestLevelReached >= 10 && CurrentData.AssaultProfile.UnlockedMapMax < 2)
+                {
+                    CurrentData.AssaultProfile.UnlockedMapMax = 2;
+                }
+                mapProf.UnlockedMapMax = CurrentData.AssaultProfile.UnlockedMapMax;
+
+                SyncAggregateProfiles(activeMap);
             }
 
             SaveDataToDisk();
-            SaveToSlot(PrehistoricGameMode.DinoAssault, 0, isAutoSave: true);
+            SaveToSlot(PrehistoricGameMode.DinoAssault, 0, isAutoSave: true, mapOverride: activeMap);
             AutoSyncToCloudIfOnline();
-            Debug.Log($"<color=green>[SaveSystem]</color> Auto-Saved Assault Run: Level {CurrentData.AssaultProfile.AssaultLevel}, Meat {CurrentData.AssaultProfile.Meat}, Active: {hasActiveRun}");
+            var savedProf = GetAssaultProfile(activeMap);
+            Debug.Log($"<color=green>[SaveSystem]</color> Auto-Saved Assault Run ({activeMap}): Level {savedProf.AssaultLevel}, Meat {savedProf.Meat}, Active: {hasActiveRun}");
         }
 
         public void SaveDataToDisk()
@@ -911,6 +1449,28 @@ namespace LlamAcademy.Dinos.Save
             string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
             if (CurrentData.DefenseProfile != null) CurrentData.DefenseProfile.LastSavedTimestamp = timestamp;
             if (CurrentData.AssaultProfile != null) CurrentData.AssaultProfile.LastSavedTimestamp = timestamp;
+            if (CurrentData.MapDefenseProfiles != null)
+            {
+                for (int i = 0; i < CurrentData.MapDefenseProfiles.Length; i++)
+                {
+                    if (CurrentData.MapDefenseProfiles[i] != null && string.IsNullOrEmpty(CurrentData.MapDefenseProfiles[i].LastSavedTimestamp))
+                    {
+                        CurrentData.MapDefenseProfiles[i].LastSavedTimestamp = timestamp;
+                    }
+                }
+            }
+            if (CurrentData.MapAssaultProfiles != null)
+            {
+                for (int i = 0; i < CurrentData.MapAssaultProfiles.Length; i++)
+                {
+                    if (CurrentData.MapAssaultProfiles[i] != null && string.IsNullOrEmpty(CurrentData.MapAssaultProfiles[i].LastSavedTimestamp))
+                    {
+                        CurrentData.MapAssaultProfiles[i].LastSavedTimestamp = timestamp;
+                    }
+                }
+            }
+
+            SyncMapProfilesIntoSlotsCollection();
 
             try
             {
@@ -927,8 +1487,11 @@ namespace LlamAcademy.Dinos.Save
         public void RecordMonsterKilled()
         {
             EnsureProfilesInitialized();
-            CurrentData.DefenseProfile.TotalMonstersKilled++;
-            CurrentData.DefenseProfile.TotalScore += 25;
+            var mapProf = GetDefenseProfile(PrehistoricMapManager.CurrentMap);
+            mapProf.TotalMonstersKilled++;
+            mapProf.TotalScore += 25;
+            CurrentData.DefenseProfile.TotalMonstersKilled = GetTotalKillsAcrossMaps();
+            CurrentData.DefenseProfile.TotalScore = GetTotalDefenseScoreAcrossMaps();
         }
 
         public void SetPlayerChiefName(string newName)
@@ -953,31 +1516,15 @@ namespace LlamAcademy.Dinos.Save
             CurrentData.UnlockedMapMax = 0; // KHÓA toàn bộ map phụ (chỉ mở Thung Lũng Cổ Đại)
             CurrentData.LastPlayedMode = PrehistoricGameMode.TowerDefense;
 
-            CurrentData.DefenseProfile = new DefenseSaveProfile
+            CurrentData.DefenseProfile = CreateDefaultDefenseProfile(0, 0);
+            CurrentData.AssaultProfile = CreateDefaultAssaultProfile(0, 0);
+            CurrentData.MapDefenseProfiles = new DefenseSaveProfile[MAP_COUNT];
+            CurrentData.MapAssaultProfiles = new AssaultSaveProfile[MAP_COUNT];
+            for (int i = 0; i < MAP_COUNT; i++)
             {
-                CurrentWave = 1,
-                HighestWaveReached = 1,
-                Gold = 1200,
-                BaseHealth = 1000,
-                MaxBaseHealth = 1000,
-                TotalMonstersKilled = 0,
-                TotalScore = 0,
-                MapIndex = 0,
-                UnlockedMapMax = 0,
-                HasActiveRun = false
-            };
-
-            CurrentData.AssaultProfile = new AssaultSaveProfile
-            {
-                AssaultLevel = 1,
-                HighestLevelReached = 1,
-                Meat = 500,
-                BaseHealth = 1000,
-                MaxBaseHealth = 1000,
-                MapIndex = 0,
-                UnlockedMapMax = 0,
-                HasActiveRun = false
-            };
+                CurrentData.MapDefenseProfiles[i] = CreateDefaultDefenseProfile(i, 0);
+                CurrentData.MapAssaultProfiles[i] = CreateDefaultAssaultProfile(i, 0);
+            }
 
             CurrentData.SlotsCollection = new SaveSlotsCollection();
             EnsureAutoSaveSlotPresent();
@@ -1028,6 +1575,7 @@ namespace LlamAcademy.Dinos.Save
             int defHighest = loaded.defense_highest_wave > 0 ? loaded.defense_highest_wave : (loaded.highest_wave > 0 ? loaded.highest_wave : 1);
             defHighest = Mathf.Max(defWave, defHighest);
             int defGold = loaded.defense_gold > 0 ? loaded.defense_gold : (loaded.coins > 0 ? loaded.coins : PrehistoricGameplayManager.GetDefenseStartingGoldForWave(defWave));
+            int defMapIdx = Mathf.Clamp(loaded.defense_map_index, 0, MAP_COUNT - 1);
 
             CurrentData.DefenseProfile = new DefenseSaveProfile
             {
@@ -1038,8 +1586,8 @@ namespace LlamAcademy.Dinos.Save
                 MaxBaseHealth = 1000,
                 TotalMonstersKilled = Mathf.Max(0, loaded.total_monsters_killed),
                 TotalScore = Mathf.Max(0, loaded.total_score),
-                MapIndex = Mathf.Clamp(loaded.defense_map_index, 0, 2),
-                UnlockedMapMax = Mathf.Clamp(loaded.defense_unlocked_map_max, 0, 2),
+                MapIndex = defMapIdx,
+                UnlockedMapMax = Mathf.Clamp(loaded.defense_unlocked_map_max, 0, MAP_COUNT - 1),
                 HasActiveRun = loaded.defense_has_run
             };
 
@@ -1048,6 +1596,7 @@ namespace LlamAcademy.Dinos.Save
             assHighest = Mathf.Max(assLevel, assHighest);
             int assMeat = loaded.assault_meat > 0 ? loaded.assault_meat : PrehistoricGameModeManager.GetFixedMeatForLevel(assLevel);
             int assFullHp = 1000 + (Mathf.Max(1, assLevel) - 1) * 350;
+            int assMapIdx = Mathf.Clamp(loaded.assault_map_index, 0, MAP_COUNT - 1);
 
             CurrentData.AssaultProfile = new AssaultSaveProfile
             {
@@ -1056,29 +1605,52 @@ namespace LlamAcademy.Dinos.Save
                 Meat = Mathf.Max(500, assMeat),
                 BaseHealth = assFullHp,
                 MaxBaseHealth = assFullHp,
-                MapIndex = Mathf.Clamp(loaded.assault_map_index, 0, 2),
-                UnlockedMapMax = Mathf.Clamp(loaded.assault_unlocked_map_max, 0, 2),
+                MapIndex = assMapIdx,
+                UnlockedMapMax = Mathf.Clamp(loaded.assault_unlocked_map_max, 0, MAP_COUNT - 1),
                 HasActiveRun = loaded.assault_has_run
             };
 
-            // Mở khóa map chính xác theo tiến trình thực tế + mốc mở khóa chiến dịch từ Cloud
-            int maxHighest = Mathf.Max(CurrentData.DefenseProfile.HighestWaveReached, CurrentData.AssaultProfile.HighestLevelReached);
-            int waveDerivedUnlock = maxHighest >= 20 ? 2 : (maxHighest >= 10 ? 1 : 0);
-            int cloudUnlock = Mathf.Max(
-                loaded.unlocked_map_max,
-                Mathf.Max(CurrentData.DefenseProfile.UnlockedMapMax, CurrentData.AssaultProfile.UnlockedMapMax));
-            CurrentData.UnlockedMapMax = Mathf.Clamp(Mathf.Max(cloudUnlock, waveDerivedUnlock), 0, 2);
-            CurrentData.DefenseProfile.UnlockedMapMax = Mathf.Clamp(Mathf.Max(CurrentData.DefenseProfile.UnlockedMapMax, CurrentData.UnlockedMapMax), 0, 2);
-            CurrentData.AssaultProfile.UnlockedMapMax = Mathf.Clamp(Mathf.Max(CurrentData.AssaultProfile.UnlockedMapMax, CurrentData.UnlockedMapMax), 0, 2);
+            // Đọc slots_json trước để khôi phục dữ liệu độc lập của từng Map (nếu có)
+            bool hasPerMapDefFromCloud = false;
+            bool hasPerMapAssFromCloud = false;
+            CurrentData.MapDefenseProfiles = new DefenseSaveProfile[MAP_COUNT];
+            CurrentData.MapAssaultProfiles = new AssaultSaveProfile[MAP_COUNT];
 
             if (!string.IsNullOrEmpty(loaded.slots_json) && loaded.slots_json != "{}")
             {
                 try
                 {
                     SaveSlotsCollection sc = JsonUtility.FromJson<SaveSlotsCollection>(loaded.slots_json);
-                    if (sc != null && sc.slots != null)
+                    if (sc != null)
                     {
+                        if (sc.slots == null) sc.slots = new System.Collections.Generic.List<SaveSlotData>();
                         CurrentData.SlotsCollection = sc;
+
+                        if (sc.mapDefenseProfiles != null && sc.mapDefenseProfiles.Length > 0)
+                        {
+                            for (int i = 0; i < Mathf.Min(sc.mapDefenseProfiles.Length, MAP_COUNT); i++)
+                            {
+                                if (sc.mapDefenseProfiles[i] != null)
+                                {
+                                    CurrentData.MapDefenseProfiles[i] = CloneDefenseProfile(sc.mapDefenseProfiles[i], i);
+                                    hasPerMapDefFromCloud = true;
+                                }
+                            }
+                        }
+                        if (sc.mapAssaultProfiles != null && sc.mapAssaultProfiles.Length > 0)
+                        {
+                            for (int i = 0; i < Mathf.Min(sc.mapAssaultProfiles.Length, MAP_COUNT); i++)
+                            {
+                                if (sc.mapAssaultProfiles[i] != null)
+                                {
+                                    CurrentData.MapAssaultProfiles[i] = CloneAssaultProfile(sc.mapAssaultProfiles[i], i);
+                                    hasPerMapAssFromCloud = true;
+                                }
+                            }
+                        }
+
+                        CurrentData.DefenseProfile.UnlockedMapMax = Mathf.Max(CurrentData.DefenseProfile.UnlockedMapMax, Mathf.Clamp(sc.defenseUnlockedMapMax, 0, MAP_COUNT - 1));
+                        CurrentData.AssaultProfile.UnlockedMapMax = Mathf.Max(CurrentData.AssaultProfile.UnlockedMapMax, Mathf.Clamp(sc.assaultUnlockedMapMax, 0, MAP_COUNT - 1));
                     }
                 }
                 catch (Exception ex)
@@ -1086,6 +1658,37 @@ namespace LlamAcademy.Dinos.Save
                     Debug.LogWarning($"[SaveSystem] Lỗi đọc slots từ Cloud: {ex.Message}");
                 }
             }
+
+            // Nếu Cloud Save chưa có mảng per-map (từ bản cũ), chỉ đặt dữ liệu vào đúng 1 map (defMapIdx / assMapIdx)
+            if (!hasPerMapDefFromCloud)
+            {
+                CurrentData.MapDefenseProfiles[defMapIdx] = CloneDefenseProfile(CurrentData.DefenseProfile, defMapIdx);
+            }
+            if (!hasPerMapAssFromCloud)
+            {
+                CurrentData.MapAssaultProfiles[assMapIdx] = CloneAssaultProfile(CurrentData.AssaultProfile, assMapIdx);
+            }
+            for (int i = 0; i < MAP_COUNT; i++)
+            {
+                if (CurrentData.MapDefenseProfiles[i] == null) CurrentData.MapDefenseProfiles[i] = CreateDefaultDefenseProfile(i);
+                if (CurrentData.MapAssaultProfiles[i] == null) CurrentData.MapAssaultProfiles[i] = CreateDefaultAssaultProfile(i);
+            }
+
+            // Chỉ giữ unlock map theo đúng logic mở khóa từng chế độ + di sản cloud cũ nếu có
+            int legacyCloudUnlock = (loaded.defense_unlocked_map_max == 0 && loaded.assault_unlocked_map_max == 0 && loaded.unlocked_map_max > 0)
+                ? Mathf.Clamp(loaded.unlocked_map_max, 0, MAP_COUNT - 1)
+                : 0;
+            if (legacyCloudUnlock > 0)
+            {
+                CurrentData.DefenseProfile.UnlockedMapMax = Mathf.Max(CurrentData.DefenseProfile.UnlockedMapMax, legacyCloudUnlock);
+                CurrentData.AssaultProfile.UnlockedMapMax = Mathf.Max(CurrentData.AssaultProfile.UnlockedMapMax, legacyCloudUnlock);
+            }
+
+            EnsureProfilesInitialized();
+            PrehistoricMapType preferredMap = CurrentData.LastPlayedMode == PrehistoricGameMode.DinoAssault
+                ? (PrehistoricMapType)assMapIdx
+                : (PrehistoricMapType)defMapIdx;
+            SyncAggregateProfiles(preferredMap);
             EnsureAutoSaveSlotPresent();
 
             _lastSubmittedScore = CurrentData.TotalScore;
@@ -1096,7 +1699,7 @@ namespace LlamAcademy.Dinos.Save
 
             OnGameLoaded?.Invoke(CurrentData);
             OnGameSaved?.Invoke(CurrentData);
-            Debug.Log($"<color=cyan>[IO Cloud]</color> Nạp thành công Cloud Save của [{CurrentData.AccountUsername}] ({CurrentData.PlayerChiefName}): Def Wave {CurrentData.DefenseProfile.CurrentWave}/{CurrentData.DefenseProfile.HighestWaveReached}, Assault Lvl {CurrentData.AssaultProfile.AssaultLevel}/{CurrentData.AssaultProfile.HighestLevelReached}, UnlockedMapMax: {CurrentData.UnlockedMapMax}");
+            Debug.Log($"<color=cyan>[IO Cloud]</color> Nạp thành công Cloud Save của [{CurrentData.AccountUsername}] ({CurrentData.PlayerChiefName}): Def Map1={CurrentData.MapDefenseProfiles[0].CurrentWave}, Map2={CurrentData.MapDefenseProfiles[1].CurrentWave}, Assault Map1={CurrentData.MapAssaultProfiles[0].AssaultLevel}, Map2={CurrentData.MapAssaultProfiles[1].AssaultLevel}, UnlockedMapMax={CurrentData.UnlockedMapMax}");
         }
 
         private void SyncLiveSessionOnAccountChange()
@@ -1106,7 +1709,7 @@ namespace LlamAcademy.Dinos.Save
             int rawMapIdx = CurrentData.LastPlayedMode == PrehistoricGameMode.DinoAssault
                 ? (CurrentData.AssaultProfile != null ? CurrentData.AssaultProfile.MapIndex : 0)
                 : (CurrentData.DefenseProfile != null ? CurrentData.DefenseProfile.MapIndex : 0);
-            int clampedMapIdx = Mathf.Clamp(rawMapIdx, 0, Mathf.Clamp(CurrentData.UnlockedMapMax, 0, 2));
+            int clampedMapIdx = Mathf.Clamp(rawMapIdx, 0, Mathf.Clamp(CurrentData.UnlockedMapMax, 0, MAP_COUNT - 1));
             PrehistoricMapType syncedMap = (PrehistoricMapType)clampedMapIdx;
             if (!IsMapUnlocked(syncedMap, CurrentData.LastPlayedMode))
             {
@@ -1124,38 +1727,48 @@ namespace LlamAcademy.Dinos.Save
                 PrehistoricMapManager.ApplyMapTheme(syncedMap);
             }
 
-            if (PrehistoricGameplayManager.Instance != null && CurrentData.DefenseProfile != null)
+            var syncedDef = GetDefenseProfile(syncedMap);
+            if (PrehistoricGameplayManager.Instance != null && syncedDef != null)
             {
                 PrehistoricGameplayManager.Instance.SyncStateFromAccountSwitch(
-                    CurrentData.DefenseProfile.CurrentWave,
-                    CurrentData.DefenseProfile.Gold,
-                    CurrentData.DefenseProfile.MaxBaseHealth);
+                    syncedDef.CurrentWave,
+                    syncedDef.Gold,
+                    syncedDef.MaxBaseHealth);
             }
 
-            if (PrehistoricGameModeManager.Instance != null && CurrentData.AssaultProfile != null)
+            var syncedAss = GetAssaultProfile(syncedMap);
+            if (PrehistoricGameModeManager.Instance != null && syncedAss != null)
             {
                 PrehistoricGameModeManager.Instance.SyncStateFromAccountSwitch(
-                    CurrentData.AssaultProfile.AssaultLevel,
-                    CurrentData.AssaultProfile.Meat);
+                    syncedAss.AssaultLevel,
+                    syncedAss.Meat);
             }
         }
 
         public void ResetDefenseSave()
         {
             EnsureProfilesInitialized();
-            CurrentData.DefenseProfile = new DefenseSaveProfile();
+            PrehistoricMapType map = ResolveActiveOrSelectedMap();
+            int mapIdx = Mathf.Clamp((int)map, 0, MAP_COUNT - 1);
+            int unlock = CurrentData.DefenseProfile != null ? CurrentData.DefenseProfile.UnlockedMapMax : 0;
+            CurrentData.MapDefenseProfiles[mapIdx] = CreateDefaultDefenseProfile(mapIdx, unlock);
+            SyncAggregateProfiles(map);
             SaveDataToDisk();
-            DeleteSlot(PrehistoricGameMode.TowerDefense, 0, isAutoSave: true);
-            Debug.Log("<color=orange>[SaveSystem]</color> Reset Defense save profile.");
+            DeleteSlot(PrehistoricGameMode.TowerDefense, 0, isAutoSave: true, mapOverride: map);
+            Debug.Log($"<color=orange>[SaveSystem]</color> Reset Defense save profile for {map}.");
         }
 
         public void ResetAssaultSave()
         {
             EnsureProfilesInitialized();
-            CurrentData.AssaultProfile = new AssaultSaveProfile();
+            PrehistoricMapType map = ResolveActiveOrSelectedMap();
+            int mapIdx = Mathf.Clamp((int)map, 0, MAP_COUNT - 1);
+            int unlock = CurrentData.AssaultProfile != null ? CurrentData.AssaultProfile.UnlockedMapMax : 0;
+            CurrentData.MapAssaultProfiles[mapIdx] = CreateDefaultAssaultProfile(mapIdx, unlock);
+            SyncAggregateProfiles(map);
             SaveDataToDisk();
-            DeleteSlot(PrehistoricGameMode.DinoAssault, 0, isAutoSave: true);
-            Debug.Log("<color=orange>[SaveSystem]</color> Reset Assault save profile.");
+            DeleteSlot(PrehistoricGameMode.DinoAssault, 0, isAutoSave: true, mapOverride: map);
+            Debug.Log($"<color=orange>[SaveSystem]</color> Reset Assault save profile for {map}.");
         }
 
         public void ResetSaveData()
@@ -1195,8 +1808,9 @@ namespace LlamAcademy.Dinos.Save
         private (string playerName, int coins, int highestWave, string mode) CollectCloudSnapshot()
         {
             EnsureProfilesInitialized();
+            SyncMapProfilesIntoSlotsCollection();
             bool isAssault = CurrentData.LastPlayedMode == PrehistoricGameMode.DinoAssault;
-            int waveOrLvl = isAssault ? CurrentData.AssaultProfile.HighestLevelReached : CurrentData.DefenseProfile.HighestWaveReached;
+            int waveOrLvl = isAssault ? GetGlobalHighestAssaultLevel() : GetGlobalHighestDefenseWave();
             int res = isAssault ? CurrentData.AssaultProfile.Meat : CurrentData.DefenseProfile.Gold;
             return (CurrentData.PlayerChiefName, res, waveOrLvl, CurrentData.LastPlayedMode.ToString());
         }
@@ -1274,6 +1888,14 @@ namespace LlamAcademy.Dinos.Save
             {
                 AutoSaveCurrentRun(true);
                 SaveDataToDisk();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_instance == this)
+            {
+                _instance = null;
             }
         }
 

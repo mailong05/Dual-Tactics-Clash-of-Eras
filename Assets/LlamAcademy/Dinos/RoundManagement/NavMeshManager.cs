@@ -68,6 +68,14 @@ namespace LlamAcademy.Dinos.RoundManagement
             }
         }
 
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+        }
+
         /// <summary>
         /// Recalculates the NavMeshTriangulation for the enemy surface, rebaking all known surfaces.
         /// </summary>

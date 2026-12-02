@@ -379,15 +379,15 @@ namespace LlamAcademy.Dinos.UI
                     PrehistoricAudioManager.Instance?.PlayButtonClick();
                 }
 
-                // MAP 2: NÚI DUNG NHAM (Mở khóa khi vượt Đợt 10)
+                // MAP 2: NÚI DUNG NHAM (Mở khóa khi vượt Đợt/Màn 10 Thung Lũng)
                 if (!isVolcanicUnlocked)
                 {
                     GUI.backgroundColor = new Color(0.18f, 0.18f, 0.22f, 0.65f);
-                    string volcanicLabel = $"<size={Mathf.RoundToInt(12 * scale)}>🔒 NÚI DUNG NHAM</size>\n<size={Mathf.RoundToInt(9 * scale)}>(Vượt Đợt 10 để mở)</size>";
+                    string volcanicLabel = $"<size={Mathf.RoundToInt(12 * scale)}>🔒 NÚI DUNG NHAM</size>\n<size={Mathf.RoundToInt(9 * scale)}>(Vượt Màn 10 Thung Lũng)</size>";
                     if (GUILayout.Button(volcanicLabel, GUILayout.Height(mapBtnH)))
                     {
                         string modeName = SelectedMode == PrehistoricGameMode.TowerDefense ? "THỦ THÀNH" : "CÔNG THÀNH";
-                        _lockNoticeMessage = $"🔒 BẢN ĐỒ NÚI DUNG NHAM ĐANG KHÓA TRONG CHẾ ĐỘ {modeName}!\nHãy vượt qua Đợt/Cấp 10 của chế độ {modeName} để mở khóa!";
+                        _lockNoticeMessage = $"🔒 BẢN ĐỒ NÚI DUNG NHAM ĐANG KHÓA TRONG CHẾ ĐỘ {modeName}!\nHãy vượt qua Đợt/Màn 10 ở Thung Lũng Cổ Đại trong chế độ {modeName} để mở khóa!";
                         _lockNoticeTimer = 4.0f;
                         PrehistoricAudioManager.Instance?.PlayButtonClick();
                     }
@@ -406,14 +406,15 @@ namespace LlamAcademy.Dinos.UI
                     }
                 }
 
-                // MAP 3: NÚI BĂNG TUYẾT (Mở khóa khi vượt Đợt 20)
+                // MAP 3: NÚI BĂNG TUYẾT (Mở khóa khi vượt Đợt/Màn 10 ở Núi Dung Nham)
                 if (!isGlacialUnlocked)
                 {
                     GUI.backgroundColor = new Color(0.18f, 0.18f, 0.22f, 0.65f);
-                    string glacialLabel = $"<size={Mathf.RoundToInt(12 * scale)}>🔒 NÚI BĂNG TUYẾT</size>\n<size={Mathf.RoundToInt(9 * scale)}>(Vượt Đợt 20 để mở)</size>";
+                    string glacialLabel = $"<size={Mathf.RoundToInt(12 * scale)}>🔒 NÚI BĂNG TUYẾT</size>\n<size={Mathf.RoundToInt(9 * scale)}>(Vượt Màn 10 Dung Nham)</size>";
                     if (GUILayout.Button(glacialLabel, GUILayout.Height(mapBtnH)))
                     {
-                        _lockNoticeMessage = "🔒 BẢN ĐỒ NÚI BĂNG TUYẾT ĐANG KHÓA!\nHãy vượt qua Đợt 20 ở Núi Dung Nham để mở khóa!";
+                        string modeName = SelectedMode == PrehistoricGameMode.TowerDefense ? "THỦ THÀNH" : "CÔNG THÀNH";
+                        _lockNoticeMessage = $"🔒 BẢN ĐỒ NÚI BĂNG TUYẾT ĐANG KHÓA TRONG CHẾ ĐỘ {modeName}!\nHãy vượt qua Đợt/Màn 10 ở Núi Dung Nham để mở khóa!";
                         _lockNoticeTimer = 4.0f;
                         PrehistoricAudioManager.Instance?.PlayButtonClick();
                     }
@@ -445,45 +446,53 @@ namespace LlamAcademy.Dinos.UI
 
                 GUILayout.Space(6f * scale);
 
-                // Thông tin tiến trình của chế độ đang chọn
+                // Thông tin tiến trình RIÊNG của từng Bản Đồ đang chọn (không lẫn giữa Map 1 / Map 2 / Map 3)
                 bool hasActiveSave = false;
                 string modeProgressInfo = "";
+                var saveMgr = PrehistoricSaveManager.Instance;
+                int displayWave = 1;
+                int displayLevel = 1;
+                string mapShortName = PrehistoricMapManager.GetMapDisplayName(SelectedMap);
 
                 if (isDefense)
                 {
-                    hasActiveSave = PrehistoricSaveManager.Instance != null && PrehistoricSaveManager.Instance.HasActiveDefenseSave();
+                    var mapDefProf = saveMgr != null ? saveMgr.GetDefenseProfile(SelectedMap) : null;
+                    hasActiveSave = saveMgr != null && saveMgr.HasActiveDefenseSave(SelectedMap);
                     int curWave = 1;
                     int curGold = 1200;
-                    if (PrehistoricSaveManager.Instance != null && PrehistoricSaveManager.Instance.CurrentData.DefenseProfile != null)
+                    if (mapDefProf != null)
                     {
-                        curWave = PrehistoricSaveManager.Instance.CurrentData.DefenseProfile.CurrentWave;
+                        curWave = Mathf.Max(1, mapDefProf.CurrentWave);
                         int minWaveBudget = RoundManagement.PrehistoricGameplayManager.GetDefenseStartingGoldForWave(curWave);
-                        curGold = Mathf.Max(PrehistoricSaveManager.Instance.CurrentData.DefenseProfile.Gold, minWaveBudget);
+                        curGold = Mathf.Max(mapDefProf.Gold, minWaveBudget);
                     }
+                    displayWave = curWave;
                     if (curWave >= 10 && !hasActiveSave)
                     {
-                        modeProgressInfo = "🏆 <b>ĐÃ PHÁ ĐẢO HOÀN THÀNH TRÒ CHƠI (MÀN 10)</b>";
+                        modeProgressInfo = $"🏆 <b>ĐÃ HOÀN THÀNH CHIẾN DỊCH {mapShortName} (MÀN 10)</b>";
                     }
                     else
                     {
                         modeProgressInfo = hasActiveSave 
-                            ? $"Tiến trình: <b>Đợt {curWave}</b> (Vàng: <b>{curGold}g</b>)"
-                            : "Chưa có trận chiến dang dở";
+                            ? $"{mapShortName}: <b>Đợt {curWave}</b> (Vàng: <b>{curGold}g</b>)"
+                            : $"{mapShortName}: Chưa có trận chiến dang dở";
                     }
                 }
                 else
                 {
-                    hasActiveSave = PrehistoricSaveManager.Instance != null && PrehistoricSaveManager.Instance.HasActiveAssaultSave();
+                    var mapAssProf = saveMgr != null ? saveMgr.GetAssaultProfile(SelectedMap) : null;
+                    hasActiveSave = saveMgr != null && saveMgr.HasActiveAssaultSave(SelectedMap);
                     int curLevel = 1;
-                    int curMeat = 250;
-                    if (PrehistoricSaveManager.Instance != null && PrehistoricSaveManager.Instance.CurrentData.AssaultProfile != null)
+                    int curMeat = 500;
+                    if (mapAssProf != null)
                     {
-                        curLevel = PrehistoricSaveManager.Instance.CurrentData.AssaultProfile.AssaultLevel;
-                        curMeat = PrehistoricSaveManager.Instance.CurrentData.AssaultProfile.Meat;
+                        curLevel = Mathf.Max(1, mapAssProf.AssaultLevel);
+                        curMeat = Mathf.Max(mapAssProf.Meat, RoundManagement.PrehistoricGameModeManager.GetFixedMeatForLevel(curLevel));
                     }
+                    displayLevel = curLevel;
                     modeProgressInfo = hasActiveSave 
-                        ? $"Tiến trình: <b>Màn {curLevel}</b> (Thịt: <b>{curMeat}</b>)"
-                        : "Chưa có trận chiến dang dở";
+                        ? $"{mapShortName}: <b>Màn {curLevel}</b> (Thịt: <b>{curMeat}</b>)"
+                        : $"{mapShortName}: Chưa có trận chiến dang dở";
                 }
 
                 GUILayout.BeginHorizontal(GUI.skin.box);
@@ -499,8 +508,8 @@ namespace LlamAcademy.Dinos.UI
                 // ------------------------------------------
                 GUI.backgroundColor = new Color(0.96f, 0.54f, 0.12f, 0.98f);
                 string newGameLabel = isDefense 
-                    ? $"<b><size={Mathf.RoundToInt(16 * scale)}>🎮 CHƠI MỚI THỦ THÀNH</size></b>\n<size={Mathf.RoundToInt(11 * scale)}><color=#FFF0D0>Bắt đầu chiến dịch từ Đợt 1</color></size>"
-                    : $"<b><size={Mathf.RoundToInt(16 * scale)}>🎮 CHƠI MỚI CÔNG THÀNH</size></b>\n<size={Mathf.RoundToInt(11 * scale)}><color=#FFF0D0>Bắt đầu chiếm làng từ Màn 1</color></size>";
+                    ? $"<b><size={Mathf.RoundToInt(16 * scale)}>🎮 CHƠI MỚI THỦ THÀNH</size></b>\n<size={Mathf.RoundToInt(11 * scale)}><color=#FFF0D0>Bắt đầu {mapShortName} từ Đợt 1</color></size>"
+                    : $"<b><size={Mathf.RoundToInt(16 * scale)}>🎮 CHƠI MỚI CÔNG THÀNH</size></b>\n<size={Mathf.RoundToInt(11 * scale)}><color=#FFF0D0>Bắt đầu {mapShortName} từ Màn 1</color></size>";
 
                 if (GUILayout.Button(newGameLabel, GUILayout.Height(mainBtnH)))
                 {
@@ -517,8 +526,8 @@ namespace LlamAcademy.Dinos.UI
                 {
                     GUI.backgroundColor = new Color(0.20f, 0.78f, 0.38f, 0.98f);
                     string contLabel = isDefense
-                        ? $"<b><size={Mathf.RoundToInt(16 * scale)}>⏩ TIẾP TỤC (ĐỢT {PrehistoricSaveManager.Instance.CurrentData.DefenseProfile.CurrentWave})</size></b>\n<size={Mathf.RoundToInt(11 * scale)}><color=#E0FFE8>Tiếp nối chiến dịch Thủ Thành</color></size>"
-                        : $"<b><size={Mathf.RoundToInt(16 * scale)}>⏩ TIẾP TỤC (MÀN {PrehistoricSaveManager.Instance.CurrentData.AssaultProfile.AssaultLevel})</size></b>\n<size={Mathf.RoundToInt(11 * scale)}><color=#E0FFE8>Tiếp nối chiến dịch Công Thành</color></size>";
+                        ? $"<b><size={Mathf.RoundToInt(16 * scale)}>⏩ TIẾP TỤC (ĐỢT {displayWave})</size></b>\n<size={Mathf.RoundToInt(11 * scale)}><color=#E0FFE8>Tiếp nối {mapShortName} (Thủ Thành)</color></size>"
+                        : $"<b><size={Mathf.RoundToInt(16 * scale)}>⏩ TIẾP TỤC (MÀN {displayLevel})</size></b>\n<size={Mathf.RoundToInt(11 * scale)}><color=#E0FFE8>Tiếp nối {mapShortName} (Công Thành)</color></size>";
 
                     if (GUILayout.Button(contLabel, GUILayout.Height(mainBtnH)))
                     {
@@ -530,8 +539,8 @@ namespace LlamAcademy.Dinos.UI
                 {
                     GUI.backgroundColor = new Color(0.35f, 0.40f, 0.45f, 0.65f);
                     string contLabel = isDefense
-                        ? $"<b><size={Mathf.RoundToInt(16 * scale)}><color=#A0A0A0>⏩ TIẾP TỤC THỦ THÀNH</color></size></b>\n<size={Mathf.RoundToInt(11 * scale)}><color=#888888>(Chưa có đợt lưu trước đó)</color></size>"
-                        : $"<b><size={Mathf.RoundToInt(16 * scale)}><color=#A0A0A0>⏩ TIẾP TỤC CÔNG THÀNH</color></size></b>\n<size={Mathf.RoundToInt(11 * scale)}><color=#888888>(Chưa có màn lưu trước đó)</color></size>";
+                        ? $"<b><size={Mathf.RoundToInt(16 * scale)}><color=#A0A0A0>⏩ TIẾP TỤC THỦ THÀNH</color></size></b>\n<size={Mathf.RoundToInt(11 * scale)}><color=#888888>({mapShortName}: Chưa có đợt lưu trước đó)</color></size>"
+                        : $"<b><size={Mathf.RoundToInt(16 * scale)}><color=#A0A0A0>⏩ TIẾP TỤC CÔNG THÀNH</color></size></b>\n<size={Mathf.RoundToInt(11 * scale)}><color=#888888>({mapShortName}: Chưa có màn lưu trước đó)</color></size>";
 
                     if (GUILayout.Button(contLabel, GUILayout.Height(mainBtnH)))
                     {
@@ -608,8 +617,8 @@ namespace LlamAcademy.Dinos.UI
                 if (PrehistoricSaveManager.Instance != null && PrehistoricSaveManager.Instance.CurrentData != null)
                 {
                     chief = PrehistoricSaveManager.Instance.CurrentData.PlayerChiefName;
-                    highWave = PrehistoricSaveManager.Instance.CurrentData.HighestWaveReached;
-                    highScore = PrehistoricSaveManager.Instance.CurrentData.TotalScore;
+                    highWave = PrehistoricSaveManager.Instance.GetGlobalHighestDefenseWave();
+                    highScore = PrehistoricSaveManager.Instance.GetTotalDefenseScoreAcrossMaps();
                 }
 
                 string footText = $"<size=11><color=#C0D0E0>🏆 <b>{chief}</b> | Kỷ lục: <b>Đợt {highWave}</b> | Điểm số: <b>{highScore}</b>  •  v1.2.0 (PC & Android)</color></size>";

@@ -37,7 +37,7 @@ namespace LlamAcademy.Dinos.Mobile
         {
             if (Instance != null && Instance != this)
             {
-                Destroy(gameObject);
+                Destroy(this);
                 return;
             }
             Instance = this;
@@ -58,6 +58,14 @@ namespace LlamAcademy.Dinos.Mobile
         private void OnDisable()
         {
             EnhancedTouchSupport.Disable();
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
         }
 
         private void Update()

@@ -264,7 +264,10 @@ namespace LlamAcademy.Dinos.UI
                 GUILayout.EndHorizontal();
 
                 // Stats overview
-                GUILayout.Label($"<size=11>🏆 Đợt cao nhất: <b>Đợt {data.HighestWaveReached}</b> | Điểm kỷ lục: <b>{data.TotalScore}</b> | Quái đã diệt: <b>{data.TotalMonstersKilled}</b></size>");
+                int bestWave = saveMgr.GetGlobalHighestDefenseWave();
+                int totalScore = saveMgr.GetTotalDefenseScoreAcrossMaps();
+                int totalKills = saveMgr.GetTotalKillsAcrossMaps();
+                GUILayout.Label($"<size=11>🏆 Đợt cao nhất: <b>Đợt {bestWave}</b> | Tổng điểm: <b>{totalScore}</b> | Quái đã diệt: <b>{totalKills}</b></size>");
                 if (!string.IsNullOrEmpty(data.LastSavedTimestamp))
                 {
                     GUILayout.Label($"<size=10><color=#A0A0A0>🕒 Lần lưu gần nhất: {data.LastSavedTimestamp}</color></size>");

@@ -29,6 +29,7 @@ namespace LlamAcademy.Dinos.Tactical2D
 
         [Header("Runtime UI Hierarchy")]
         private Canvas RadarCanvas;
+        private bool _createdCanvas = false;
         private RectTransform MinimapContainer;
         private RectTransform SweepLine;
         private Text CounterText;
@@ -42,10 +43,28 @@ namespace LlamAcademy.Dinos.Tactical2D
         {
             if (Instance != null && Instance != this)
             {
-                Destroy(gameObject);
+                Destroy(this);
                 return;
             }
             Instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+            if (MinimapContainer != null)
+            {
+                Destroy(MinimapContainer.gameObject);
+                MinimapContainer = null;
+            }
+            if (_createdCanvas && RadarCanvas != null)
+            {
+                Destroy(RadarCanvas.gameObject);
+                RadarCanvas = null;
+            }
         }
 
         private void Start()
@@ -70,7 +89,7 @@ namespace LlamAcademy.Dinos.Tactical2D
                 scaler.matchWidthOrHeight = 0.5f;
 
                 canvasGO.AddComponent<GraphicRaycaster>();
-                DontDestroyOnLoad(canvasGO);
+                _createdCanvas = true;
             }
 
             // 2. Container Panel (Top-Right HUD position, below mode pills)

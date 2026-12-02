@@ -54,7 +54,8 @@ namespace LlamAcademy.Dinos.RoundManagement
         {
             if (Instance != null && Instance != this)
             {
-                Destroy(gameObject);
+                if (GetComponents<MonoBehaviour>().Length > 1) Destroy(this);
+                else Destroy(gameObject);
                 return;
             }
             Instance = this;
@@ -66,22 +67,22 @@ namespace LlamAcademy.Dinos.RoundManagement
 
         private void EnsureAudioAndSettings()
         {
-            if (Audio.PrehistoricAudioManager.Instance == null)
+            if (Audio.PrehistoricAudioManager.Instance == null && FindFirstObjectByType<Audio.PrehistoricAudioManager>(FindObjectsInactive.Include) == null)
             {
                 GameObject audioGO = new GameObject("PrehistoricAudioManager");
                 audioGO.AddComponent<Audio.PrehistoricAudioManager>();
             }
-            if (UI.PrehistoricSettingsMenu.Instance == null)
+            if (UI.PrehistoricSettingsMenu.Instance == null && FindFirstObjectByType<UI.PrehistoricSettingsMenu>(FindObjectsInactive.Include) == null)
             {
                 GameObject settingsGO = new GameObject("PrehistoricSettingsMenu");
                 settingsGO.AddComponent<UI.PrehistoricSettingsMenu>();
             }
-            if (Save.PrehistoricSaveManager.Instance == null)
+            if (Save.PrehistoricSaveManager.Instance == null && FindFirstObjectByType<Save.PrehistoricSaveManager>(FindObjectsInactive.Include) == null)
             {
                 GameObject saveGO = new GameObject("PrehistoricSaveManager");
                 saveGO.AddComponent<Save.PrehistoricSaveManager>();
             }
-            if (UI.PrehistoricSaveLoadDialog.Instance == null)
+            if (UI.PrehistoricSaveLoadDialog.Instance == null && FindFirstObjectByType<UI.PrehistoricSaveLoadDialog>(FindObjectsInactive.Include) == null)
             {
                 UI.PrehistoricSaveLoadDialog.EnsureInstance();
             }
@@ -725,7 +726,10 @@ namespace LlamAcademy.Dinos.RoundManagement
                         {
                             RoundManager.Instance.StartRound();
                         }
-                        LaunchAssault();
+                        else
+                        {
+                            LaunchAssault();
+                        }
                         Mobile.MobileTouchController.Instance?.TriggerHapticFeedback();
                     }
                 }
@@ -808,7 +812,7 @@ namespace LlamAcademy.Dinos.RoundManagement
 
         public void EnsureVillageBase()
         {
-            if (VillageBase != null && VillageBase.gameObject != null)
+            if (VillageBase != null && VillageBase.gameObject != null && VillageBase.gameObject.scene.IsValid())
             {
                 VillageBase.OnBaseDestroyed -= HandleVillageBaseDestroyed;
                 VillageBase.OnBaseDestroyed += HandleVillageBaseDestroyed;
@@ -989,22 +993,28 @@ namespace LlamAcademy.Dinos.RoundManagement
                 PrehistoricGameplayManager.Instance.ShowAnnouncement("👑 CHIẾM THÀNH THÀNH CÔNG! LÀNG BỘ LỘC ĐÃ BỊ SAN BẰNG!", 6f);
             }
 
-            // Tự động mở khóa bản đồ khi vượt qua Màn 10 (Map 2) hoặc Màn 20 (Map 3) ở chế độ Công thành
-            if (AssaultLevel >= 10)
+            // Tự động mở khóa bản đồ kế tiếp theo đúng bản đồ đang chiến đấu:
+            // - Đang ở Thung Lũng (Map 1) qua Màn 10 -> Mở Map 2 (Núi Dung Nham)
+            // - Đang ở Núi Dung Nham (Map 2) qua Màn 10 -> Mở Map 3 (Núi Băng Tuyết)
+            if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.AncientValley && AssaultLevel >= 10)
             {
                 Save.PrehistoricSaveManager.Instance?.UnlockMap(Environment.PrehistoricMapType.VolcanicGorge, PrehistoricGameMode.DinoAssault);
             }
-            if (AssaultLevel >= 20)
+            else if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.VolcanicGorge && AssaultLevel >= 10)
             {
                 Save.PrehistoricSaveManager.Instance?.UnlockMap(Environment.PrehistoricMapType.GlacialTundra, PrehistoricGameMode.DinoAssault);
             }
 
-            // Chuẩn bị thông số máu 100% nguyên vẹn cho màn tiếp theo
+            // Chuẩn bị thông số máu 100% nguyên vẹn cho màn tiếp theo của đúng bản đồ hiện tại
             int nextLevelBaseHp = 1000 + AssaultLevel * 350;
-            if (Save.PrehistoricSaveManager.Instance != null && Save.PrehistoricSaveManager.Instance.CurrentData.AssaultProfile != null)
+            if (Save.PrehistoricSaveManager.Instance != null)
             {
-                Save.PrehistoricSaveManager.Instance.CurrentData.AssaultProfile.BaseHealth = nextLevelBaseHp;
-                Save.PrehistoricSaveManager.Instance.CurrentData.AssaultProfile.MaxBaseHealth = nextLevelBaseHp;
+                var assProf = Save.PrehistoricSaveManager.Instance.GetAssaultProfile(Environment.PrehistoricMapManager.CurrentMap);
+                if (assProf != null)
+                {
+                    assProf.BaseHealth = nextLevelBaseHp;
+                    assProf.MaxBaseHealth = nextLevelBaseHp;
+                }
             }
 
             Save.PrehistoricSaveManager.Instance?.AutoSaveCurrentRun(hasActiveRun: true);
@@ -1363,11 +1373,11 @@ namespace LlamAcademy.Dinos.RoundManagement
                 RoundManager.Instance.State = GameState.Setup;
             }
 
-            if (AssaultLevel >= 10)
+            if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.AncientValley && AssaultLevel >= 10)
             {
                 Save.PrehistoricSaveManager.Instance?.UnlockMap(Environment.PrehistoricMapType.VolcanicGorge, PrehistoricGameMode.DinoAssault);
             }
-            if (AssaultLevel >= 20)
+            else if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.VolcanicGorge && AssaultLevel >= 10)
             {
                 Save.PrehistoricSaveManager.Instance?.UnlockMap(Environment.PrehistoricMapType.GlacialTundra, PrehistoricGameMode.DinoAssault);
             }
@@ -1508,7 +1518,7 @@ namespace LlamAcademy.Dinos.RoundManagement
 
             if (Save.PrehistoricSaveManager.Instance != null)
             {
-                var prof = Save.PrehistoricSaveManager.Instance.CurrentData.AssaultProfile;
+                var prof = Save.PrehistoricSaveManager.Instance.GetAssaultProfile(Environment.PrehistoricMapManager.CurrentMap);
                 if (prof != null)
                 {
                     prof.AssaultLevel = 1;
@@ -1594,7 +1604,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             if (Save.PrehistoricSaveManager.Instance != null)
             {
                 Save.PrehistoricSaveManager.Instance.LoadSaveData();
-                var prof = Save.PrehistoricSaveManager.Instance.CurrentData.AssaultProfile;
+                var prof = Save.PrehistoricSaveManager.Instance.GetAssaultProfile(Environment.PrehistoricMapManager.CurrentMap);
                 if (prof != null)
                 {
                     targetLevel = Mathf.Max(1, prof.AssaultLevel);
