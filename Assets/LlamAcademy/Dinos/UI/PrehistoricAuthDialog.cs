@@ -59,6 +59,16 @@ namespace LlamAcademy.Dinos.UI
             return Instance;
         }
 
+        public void ClearInputs()
+        {
+            _inputUsername = "";
+            _inputPin = "";
+            _inputDisplayName = "";
+            _feedbackMessage = "";
+            _feedbackTimer = 0f;
+            _isBusy = false;
+        }
+
         public void OpenDialog(AuthMode mode = AuthMode.Login)
         {
             _currentMode = mode;

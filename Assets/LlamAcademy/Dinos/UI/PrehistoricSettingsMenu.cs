@@ -75,7 +75,10 @@ namespace LlamAcademy.Dinos.UI
             if (IsOpen && PrehistoricSaveManager.Instance != null)
             {
                 _chiefNameInput = PrehistoricSaveManager.Instance.CurrentData.PlayerChiefName;
-                PrehistoricSaveManager.Instance.AutoSaveCurrentRun();
+                if (!PrehistoricMainMenu.IsAnyMenuOrAuthOpen)
+                {
+                    PrehistoricSaveManager.Instance.AutoSaveCurrentRun();
+                }
             }
             PrehistoricAudioManager.Instance?.PlayButtonClick();
             MobileTouchController.Instance?.TriggerHapticFeedback();

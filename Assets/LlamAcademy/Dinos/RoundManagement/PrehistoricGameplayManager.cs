@@ -96,6 +96,7 @@ namespace LlamAcademy.Dinos.RoundManagement
         private Vector3 _InitialPlayerPos;
         private Quaternion _InitialPlayerRot;
         private GameObject _PlayerObj;
+        private bool _InitializedFromMenuOrSave = false;
 
         // Điều khiển thanh đặt tháp và cuộn ngang linh hoạt (PC & Mobile)
         private Vector2 _ToolbarScrollPosition = Vector2.zero;
@@ -111,7 +112,20 @@ namespace LlamAcademy.Dinos.RoundManagement
                 return;
             }
             Instance = this;
+            _InitializedFromMenuOrSave = false;
             AI.ThreatAwarePathfinding.EnsureInstance();
+
+            if (Camera.main != null)
+            {
+                _InitialCameraPos = Camera.main.transform.position;
+                _InitialCameraRot = Camera.main.transform.rotation;
+            }
+            _PlayerObj = GameObject.FindWithTag("Player");
+            if (_PlayerObj != null)
+            {
+                _InitialPlayerPos = _PlayerObj.transform.position;
+                _InitialPlayerRot = _PlayerObj.transform.rotation;
+            }
 
             if (_MaxBaseHealth < 1000) _MaxBaseHealth = 1000;
             _CurrentBaseHealth = _MaxBaseHealth;
@@ -176,6 +190,33 @@ namespace LlamAcademy.Dinos.RoundManagement
             return n.StartsWith("Flank_Barricade_", StringComparison.Ordinal) ||
                    n.StartsWith("Left_Wall_Segment_", StringComparison.Ordinal) ||
                    n.StartsWith("Right_Wall_Segment_", StringComparison.Ordinal);
+        }
+
+        private static bool IsDefaultFenceOrBarricade(Transform t)
+        {
+            if (t == null) return false;
+            if (IsObsoleteFortressGroupOrChild(t)) return true;
+
+            Transform cur = t;
+            while (cur != null)
+            {
+                string cn = cur.gameObject.name;
+                if (cn == PrehistoricWallPathGuide.CustomWallContainerName ||
+                    cn.StartsWith("Perimeter_Barricade_", StringComparison.Ordinal) ||
+                    cn.StartsWith("Plank_Defenses", StringComparison.OrdinalIgnoreCase) ||
+                    cn.IndexOf("wooden_barricade", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    cn.IndexOf("wooden__barricade", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    cn.StartsWith("Village_Left_Gap_Wall", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+                cur = cur.parent;
+            }
+
+            string n = t.gameObject.name;
+            if (n.Contains("(Clone)")) return false;
+            return (n.Contains("Barricade") || n.Contains("Palisade") || n.Contains("Wall_Segment")) &&
+                   !n.Contains("Tower") && !n.Contains("Arch") && !n.Contains("Fortress_Wall");
         }
 
         public void CleanupInvisibleAndStrayObjects()
@@ -339,9 +380,22 @@ namespace LlamAcademy.Dinos.RoundManagement
 
                 if (isScenic)
                 {
+                    if (IsObsoleteFortressGroupOrChild(t) || (!IsAssaultMode && IsDefaultFenceOrBarricade(t)))
+                    {
+                        continue;
+                    }
+
                     t.gameObject.SetActive(true);
-                    foreach (var r in t.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = true;
-                    foreach (var c in t.GetComponentsInChildren<Collider>(true)) if (c != null) c.enabled = true;
+                    foreach (var r in t.GetComponentsInChildren<Renderer>(true))
+                    {
+                        if (r != null && !IsObsoleteFortressGroupOrChild(r.transform) && !(!IsAssaultMode && IsDefaultFenceOrBarricade(r.transform)))
+                            r.enabled = true;
+                    }
+                    foreach (var c in t.GetComponentsInChildren<Collider>(true))
+                    {
+                        if (c != null && !IsObsoleteFortressGroupOrChild(c.transform) && !(!IsAssaultMode && IsDefaultFenceOrBarricade(c.transform)))
+                            c.enabled = true;
+                    }
 
                     // Xóa NavMeshObstacle trên mặt sàn/cầu nếu có để không cản trở đường đi của khủng long hoặc người chơi
                     if (n.Contains("Floor") || n.Contains("Deck") || n.Contains("Bridge") || n.Contains("Ramp"))
@@ -901,14 +955,18 @@ namespace LlamAcademy.Dinos.RoundManagement
             }
         }
 
+        private static float GetMapDefenseHpMultiplier()
+        {
+            var map = Environment.PrehistoricMapManager.CurrentMap;
+            if (map == Environment.PrehistoricMapType.VolcanicGorge) return 1.35f;
+            if (map == Environment.PrehistoricMapType.GlacialTundra) return 1.50f;
+            return 1.0f;
+        }
+
         public void ConfigureAllVillageFortifications(int level = 1)
         {
             bool isAssault = IsAssaultMode;
-            float hpMult = 1.0f + Mathf.Max(0, level - 1) * 0.15f;
-            if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.VolcanicGorge)
-            {
-                hpMult *= 1.35f;
-            }
+            float hpMult = (1.0f + Mathf.Max(0, level - 1) * 0.15f) * GetMapDefenseHpMultiplier();
 
             var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             bool hasCustomPerimeter = FindCustomPerimeterWall() != null;
@@ -1358,7 +1416,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 int bridgeHp = 3500;
                 if (PrehistoricGameModeManager.Instance != null && PrehistoricGameModeManager.Instance.CurrentMode == PrehistoricGameMode.DinoAssault)
                 {
-                    float hpMult = 1.0f + Mathf.Max(0, PrehistoricGameModeManager.Instance.AssaultLevel - 1) * 0.15f;
+                    float hpMult = (1.0f + Mathf.Max(0, PrehistoricGameModeManager.Instance.AssaultLevel - 1) * 0.15f) * GetMapDefenseHpMultiplier();
                     bridgeHp = Mathf.RoundToInt(3500 * hpMult);
                 }
                 if (!t.TryGetComponent(out Unit.Wall w))
@@ -1436,24 +1494,27 @@ namespace LlamAcademy.Dinos.RoundManagement
                 _InitialPlayerRot = _PlayerObj.transform.rotation;
             }
 
-            // Set Initial Gold in TowerPlacer
-            if (TowerPlacer.Instance != null)
+            // Set Initial Gold in TowerPlacer (chỉ set mặc định nếu chưa được StartNewDefenseGameFromMenu/LoadDefenseWave khởi tạo khi đổi Scene)
+            if (!_InitializedFromMenuOrSave)
             {
-                TowerPlacer.Instance.ResetGoldToDefault(GetDefenseStartingGoldForWave(_CurrentWave));
+                if (TowerPlacer.Instance != null)
+                {
+                    TowerPlacer.Instance.ResetGoldToDefault(GetDefenseStartingGoldForWave(_CurrentWave));
+                }
+
+                // Sync with RoundManager if present
+                SyncWithLegacyRoundManager();
+
+                // 1. Vô hiệu hóa toàn bộ tường chắn/chòi mặc định của cảnh cho chế độ TD tự do mazing TRƯỚC TIÊN
+                DeactivateDefaultSceneBarricades();
+                EnsureScenicBridgeWatchtowers();
+
+                // 2. Cấu hình va chạm và AI nhận diện chướng ngại vật cho toàn bộ tường do người chơi đặt (Clone)
+                ConfigureAllCustomBarricades();
+
+                // 3. Kích hoạt NPC chiến binh bộ lạc xuất hiện cùng phòng thủ làng
+                EnsureVillageDefendersActive();
             }
-
-            // Sync with RoundManager if present
-            SyncWithLegacyRoundManager();
-
-            // 1. Vô hiệu hóa toàn bộ tường chắn/chòi mặc định của cảnh cho chế độ TD tự do mazing TRƯỚC TIÊN
-            DeactivateDefaultSceneBarricades();
-            EnsureScenicBridgeWatchtowers();
-
-            // 2. Cấu hình va chạm và AI nhận diện chướng ngại vật cho toàn bộ tường do người chơi đặt (Clone)
-            ConfigureAllCustomBarricades();
-
-            // 3. Kích hoạt NPC chiến binh bộ lạc xuất hiện cùng phòng thủ làng
-            EnsureVillageDefendersActive();
 
             foreach (var r in Resources.FindObjectsOfTypeAll<MeshRenderer>())
             {
@@ -1483,14 +1544,17 @@ namespace LlamAcademy.Dinos.RoundManagement
                 // Sẵn sàng hiển thị XAI Monitor HUD
             }
 
-            SetPhase(PrehistoricWavePhase.BuildingPhase);
-            if (UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen)
+            if (!_InitializedFromMenuOrSave)
             {
-                Audio.PrehistoricAudioManager.Instance?.PlayOpeningBgm();
-            }
-            else
-            {
-                ShowAnnouncement($"ĐỢT {_CurrentWave}: HÃY ĐẶT THÁP PHÒNG THỦ TRƯỚC KHI BẮT ĐẦU!", 4.0f);
+                SetPhase(PrehistoricWavePhase.BuildingPhase);
+                if (UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen)
+                {
+                    Audio.PrehistoricAudioManager.Instance?.PlayOpeningBgm();
+                }
+                else
+                {
+                    ShowAnnouncement($"ĐỢT {_CurrentWave}: HÃY ĐẶT THÁP PHÒNG THỦ TRƯỚC KHI BẮT ĐẦU!", 4.0f);
+                }
             }
         }
 
@@ -1957,8 +2021,12 @@ namespace LlamAcademy.Dinos.RoundManagement
                         ActiveMonsters.Add(unitComp);
                         unitComp.OnDeath += HandleMonsterDeath;
 
-                        // TĂNG MÁU KHỦNG LONG THEO MỖI MÀN (+20% mỗi màn) ĐỂ CÂN BẰNG VỚI SỐ LƯỢNG NPC PHÒNG THỦ LÀNG
+                        // TĂNG MÁU KHỦNG LONG THEO MỖI MÀN (+20% mỗi màn) & ĐỘ KHÓ BẢN ĐỒ ĐỂ CÂN BẰNG
                         float waveHpMult = 1.0f + (waveIndex - 1) * 0.20f;
+                        if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.GlacialTundra)
+                        {
+                            waveHpMult *= 1.30f; // Băng Tuyết (Map 3): Khủng long cổ đại chịu rét dày dạn (+30% HP)
+                        }
                         int baseHp = unitComp.MaxHealth > 0 ? unitComp.MaxHealth : (unitComp.UnitType != null ? unitComp.UnitType.Health : 280);
                         int scaledMaxHp = Mathf.RoundToInt(baseHp * waveHpMult);
                         unitComp.MaxHealth = scaledMaxHp;
@@ -3294,11 +3362,17 @@ namespace LlamAcademy.Dinos.RoundManagement
             EnsureScenicBridgeWatchtowers();
 
             // 1. Phục hồi 100% TOÀN BỘ tường, cổng, cầu gỗ, rào chắn còn tồn tại (cả Scene lẫn Clone nếu keepPlayerTowers)
+            bool hasCustomPerimeter = FindCustomPerimeterWall() != null;
             var allWalls = FindObjectsByType<Unit.Wall>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             foreach (var wall in allWalls)
             {
                 if (wall == null) continue;
-                if (!keepPlayerTowers && wall.gameObject.name.Contains("(Clone)")) continue;
+                bool isClone = wall.gameObject.name.Contains("(Clone)");
+                if (!keepPlayerTowers && isClone) continue;
+
+                // Tuyệt đối KHÔNG hồi sinh các rào gỗ cũ đã bị xóa/tắt, hoặc hàng rào mặc định ở chế độ Thủ Thành
+                if (IsObsoleteFortressGroupOrChild(wall.transform) && (hasCustomPerimeter || isTowerDefense)) continue;
+                if (isTowerDefense && !isClone && IsDefaultFenceOrBarricade(wall.transform)) continue;
 
                 wall.FullRestore();
                 if (wall.ActiveHealthBar != null)
@@ -3315,7 +3389,10 @@ namespace LlamAcademy.Dinos.RoundManagement
                 if (u == null) continue;
                 if (u is Unit.PrehistoricDinoBase || u is Unit.Dino || u is Unit.FlyingUnit) continue;
                 if (u is Unit.Wall) continue; // Đã xử lý ở allWalls
-                if (!keepPlayerTowers && u.gameObject.name.Contains("(Clone)")) continue;
+                bool isClone = u.gameObject.name.Contains("(Clone)");
+                if (!keepPlayerTowers && isClone) continue;
+                if (IsObsoleteFortressGroupOrChild(u.transform) && (hasCustomPerimeter || isTowerDefense)) continue;
+                if (isTowerDefense && !isClone && IsDefaultFenceOrBarricade(u.transform)) continue;
 
                 if (u.MaxHealth <= 0)
                 {
@@ -3517,6 +3594,7 @@ namespace LlamAcademy.Dinos.RoundManagement
 
         public void StartNewDefenseGameFromMenu()
         {
+            _InitializedFromMenuOrSave = true;
             if (PrehistoricGameModeManager.Instance != null)
             {
                 PrehistoricGameModeManager.Instance.SetGameMode(PrehistoricGameMode.TowerDefense);
@@ -3545,8 +3623,46 @@ namespace LlamAcademy.Dinos.RoundManagement
             ShowAnnouncement("⚔ BẮT ĐẦU CHIẾN DỊCH THỦ THÀNH MỚI: ĐỢT 1! ⚔", 4.0f);
         }
 
+        public void SyncStateFromAccountSwitch(int wave, int gold, int maxHp)
+        {
+            _InitializedFromMenuOrSave = true;
+            if (WaveSpawnRoutine != null)
+            {
+                StopCoroutine(WaveSpawnRoutine);
+                WaveSpawnRoutine = null;
+            }
+            if (_TacticalCountdownRoutine != null)
+            {
+                StopCoroutine(_TacticalCountdownRoutine);
+                _TacticalCountdownRoutine = null;
+            }
+
+            _CurrentWave = Mathf.Clamp(wave, 1, _MaxWaves);
+            _MaxBaseHealth = Mathf.Max(1000, maxHp);
+            _CurrentBaseHealth = _MaxBaseHealth;
+            OnBaseHealthChanged?.Invoke(_CurrentBaseHealth, _MaxBaseHealth);
+
+            if (RoundManager.Instance != null)
+            {
+                RoundManager.Instance.SetCurrentRound(_CurrentWave);
+            }
+
+            if (Player.TowerPlacer.Instance != null)
+            {
+                int finalGold = gold > 0 ? gold : GetDefenseStartingGoldForWave(_CurrentWave);
+                Player.TowerPlacer.Instance.ResetGoldToDefault(finalGold);
+            }
+
+            if (UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen)
+            {
+                CleanAllGameplayGarbage();
+                SetPhase(PrehistoricWavePhase.BuildingPhase);
+            }
+        }
+
         public void LoadDefenseWave(int targetWave, int savedGold, int savedHp)
         {
+            _InitializedFromMenuOrSave = true;
             if (PrehistoricGameModeManager.Instance != null)
             {
                 PrehistoricGameModeManager.Instance.SetGameMode(PrehistoricGameMode.TowerDefense);
@@ -4054,16 +4170,47 @@ namespace LlamAcademy.Dinos.RoundManagement
             GUI.backgroundColor = Color.white;
         }
 
+        /// <summary>
+        /// Cho phép chế độ Công Thành (Dino Assault) cập nhật timer và vẽ khung thông báo trung tâm đáp ứng tỉ lệ màn hình.
+        /// </summary>
+        public void TickAndDrawAnnouncementForAssault()
+        {
+            if (Event.current != null && Event.current.type == EventType.Layout && AnnouncementTimer > 0f)
+            {
+                AnnouncementTimer -= Time.unscaledDeltaTime;
+                if (AnnouncementTimer <= 0f)
+                {
+                    AnnouncementTimer = 0f;
+                    ScreenAnnouncement = "";
+                }
+            }
+            DrawScreenAnnouncement();
+        }
+
         private void DrawScreenAnnouncement()
         {
             if (string.IsNullOrEmpty(ScreenAnnouncement)) return;
 
-            float screenW = Mobile.MobileUIHelper.ScreenWidth;
-            float w = Mathf.Min(680f, screenW - 40f);
-            float h = 64f;
-            float x = (screenW - w) / 2f;
-            // Đặt ở Y = 168f để nằm hoàn toàn bên dưới thanh Máu Làng (Y: 20-160) và dưới thanh IO Cloud (Y: 10-72), loại bỏ 100% tình trạng che khuất
-            float y = 168f;
+            bool isAssault = IsAssaultMode;
+            float baseTopY = Mobile.MobileUIHelper.GetSafeAnnouncementTopY(isAssault ? 136f : 168f);
+            Mobile.MobileUIHelper.ComputeResponsiveBannerBounds(isAssault, baseTopY, 680f, out float x, out float y, out float w);
+
+            int fontSz = Mathf.Clamp(Mathf.RoundToInt(15f * Mobile.MobileUIHelper.AspectScale), 12, 16);
+            GUIStyle style = new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true,
+                richText = true,
+                fontSize = fontSz,
+                fontStyle = FontStyle.Bold
+            };
+            style.normal.textColor = new Color(1f, 0.92f, 0.45f);
+
+            float padX = 14f;
+            float padY = 10f;
+            float contentW = Mathf.Max(140f, w - padX * 2f);
+            float textH = style.CalcHeight(new GUIContent(ScreenAnnouncement), contentW);
+            float h = Mathf.Max(46f, textH + padY * 2f);
 
             Rect rect = new Rect(x, y, w, h);
             Mobile.MobileUIHelper.RegisterUIRect(rect);
@@ -4072,27 +4219,45 @@ namespace LlamAcademy.Dinos.RoundManagement
             GUI.Box(rect, "");
             GUI.backgroundColor = Color.white;
 
-            GUIStyle style = new GUIStyle(GUI.skin.label)
-            {
-                alignment = TextAnchor.MiddleCenter,
-                wordWrap = true,
-                richText = true,
-                fontSize = 15,
-                fontStyle = FontStyle.Bold
-            };
-            style.normal.textColor = new Color(1f, 0.92f, 0.45f);
-
-            GUI.Label(new Rect(x + 12f, y + 6f, w - 24f, h - 12f), ScreenAnnouncement, style);
+            GUI.Label(new Rect(x + padX, y + padY, contentW, h - padY * 2f), ScreenAnnouncement, style);
         }
 
         private void DrawTacticalCountdownOverlay()
         {
             int sec = Mathf.Max(1, Mathf.CeilToInt(_TacticalCountdownRemaining));
-            float bannerW = Mathf.Min(860f, Mobile.MobileUIHelper.ScreenWidth - 40f);
-            float bannerH = 125f;
-            float bannerX = (Mobile.MobileUIHelper.ScreenWidth - bannerW) * 0.5f;
-            // Đặt ở Y = 168f để nằm gọn dưới thanh Trạng Thái Máu Làng
-            float bannerY = 168f;
+            float baseTopY = Mobile.MobileUIHelper.GetSafeAnnouncementTopY(168f);
+            Mobile.MobileUIHelper.ComputeResponsiveBannerBounds(false, baseTopY, 820f, out float bannerX, out float bannerY, out float bannerW);
+
+            float padX = 16f;
+            float contentW = Mathf.Max(180f, bannerW - padX * 2f);
+            float aScale = Mobile.MobileUIHelper.AspectScale;
+
+            GUIStyle headerStyle = GetCenterHeaderStyle();
+            headerStyle.wordWrap = true;
+            headerStyle.fontSize = Mathf.Clamp(Mathf.RoundToInt(20f * aScale), 14, 22);
+
+            GUIStyle stratStyle = new GUIStyle(headerStyle)
+            {
+                fontSize = Mathf.Clamp(Mathf.RoundToInt(15f * aScale), 12, 16)
+            };
+
+            GUIStyle subStyle = new GUIStyle(headerStyle)
+            {
+                fontSize = Mathf.Clamp(Mathf.RoundToInt(13f * aScale), 10, 14)
+            };
+
+            string strat = AI.ThreatAwarePathfinding.Instance != null
+                ? AI.ThreatAwarePathfinding.Instance.StrategyDescription
+                : "Phân tích ma trận bố phòng";
+
+            string line1 = $"<b><color=#FFD700>⏳ CHIẾN ĐẤU BẮT ĐẦU SAU {sec} GIÂY ĐẾM NGƯỢC ⏳</color></b>";
+            string line2 = $"<color=#00FFFF>🧠 AI DIRECTOR: <b>{strat}</b></color>";
+            string line3 = "<color=#E2E8F0>🔒 Đã khóa đặt công trình - Mạng nơ-ron đã lập kế hoạch tác chiến cho bầy khủng long!</color>";
+
+            float h1 = headerStyle.CalcHeight(new GUIContent(line1), contentW);
+            float h2 = stratStyle.CalcHeight(new GUIContent(line2), contentW);
+            float h3 = subStyle.CalcHeight(new GUIContent(line3), contentW);
+            float bannerH = Mathf.Max(110f, 12f + h1 + 6f + h2 + 4f + h3 + 12f);
 
             Rect rect = new Rect(bannerX, bannerY, bannerW, bannerH);
             Mobile.MobileUIHelper.RegisterUIRect(rect);
@@ -4100,21 +4265,13 @@ namespace LlamAcademy.Dinos.RoundManagement
             GUI.backgroundColor = new Color(0.08f, 0.12f, 0.18f, 0.95f);
             GUI.Box(rect, "");
 
-            GUILayout.BeginArea(new Rect(bannerX + 16f, bannerY + 10f, bannerW - 32f, bannerH - 20f));
-            GUILayout.BeginVertical();
+            float curY = bannerY + 12f;
+            GUI.Label(new Rect(bannerX + padX, curY, contentW, h1), line1, headerStyle);
+            curY += h1 + 6f;
+            GUI.Label(new Rect(bannerX + padX, curY, contentW, h2), line2, stratStyle);
+            curY += h2 + 4f;
+            GUI.Label(new Rect(bannerX + padX, curY, contentW, h3), line3, subStyle);
 
-            string strat = AI.ThreatAwarePathfinding.Instance != null 
-                ? AI.ThreatAwarePathfinding.Instance.StrategyDescription 
-                : "Phân tích ma trận bố phòng";
-
-            GUILayout.Label($"<b><size=22><color=#FFD700>⏳ CHIẾN ĐẤU BẮT ĐẦU SAU {sec} GIÂY ĐẾM NGƯỢC ⏳</color></size></b>", GetCenterHeaderStyle());
-            GUILayout.Space(4f);
-            GUILayout.Label($"<size=16><color=#00FFFF>🧠 AI DIRECTOR: <b>{strat}</b></color></size>", GetCenterHeaderStyle());
-            GUILayout.Space(2f);
-            GUILayout.Label($"<size=13><color=#E2E8F0>🔒 Đã khóa đặt công trình - Mạng nơ-ron đã lập kế hoạch tác chiến cho bầy khủng long!</color></size>", GetCenterHeaderStyle());
-
-            GUILayout.EndVertical();
-            GUILayout.EndArea();
             GUI.backgroundColor = Color.white;
         }
 
@@ -4339,10 +4496,15 @@ namespace LlamAcademy.Dinos.RoundManagement
                 GUILayout.Label("<size=14><color=#FF9900><b>🔥 ĐÃ MỞ KHÓA BẢN ĐỒ MỚI: NÚI DUNG NHAM (VOLCANIC GORGE)!</b></color></size>");
                 GUILayout.Label("<size=12><color=#FFE0B2>Khủng long tại Núi Dung Nham đã biến dị thành quái vật dung nham rực lửa (Magma Explosion, Obsidian Armor, Shockwave)!</color></size>");
             }
+            else if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.VolcanicGorge)
+            {
+                GUILayout.Label("<size=14><color=#00E5FF><b>❄️ ĐÃ MỞ KHÓA BẢN ĐỒ CUỐI: ĐỈNH NÚI BĂNG TUYẾT (GLACIAL PEAK)!</b></color></size>");
+                GUILayout.Label("<size=12><color=#E0F7FA>Chinh phục vùng băng tuyết khắc nghiệt ngàn năm với quái thú chịu rét dày dạn (+30% HP)!</color></size>");
+            }
             else
             {
-                GUILayout.Label("<size=14><color=#00FFAA><b>✨ Bạn đã hoàn thành trò chơi và chiến thắng tại vùng đất hiểm trở!</b></color></size>");
-                GUILayout.Label("<size=12><color=#E0FFE8>Cảm ơn bạn đã đồng hành và chỉ huy bảo vệ bộ lạc tiền sử vượt qua các đợt tiến công khốc liệt.</color></size>");
+                GUILayout.Label("<size=14><color=#00FFAA><b>✨ BẠN ĐÃ CHINH PHỤC TOÀN BỘ 3 VÙNG ĐẤT TIỀN SỬ!</b></color></size>");
+                GUILayout.Label("<size=12><color=#E0FFE8>Cảm ơn bạn đã đồng hành và chỉ huy bảo vệ bộ lạc tiền sử vượt qua mọi đợt tiến công khốc liệt.</color></size>");
             }
             GUILayout.Space(4);
             GUILayout.Label($"<size=13>Ngôi làng tiền sử được bảo vệ kiên cố với <b>{_CurrentBaseHealth} / {_MaxBaseHealth} HP</b> còn lại!</size>");
@@ -4382,6 +4544,18 @@ namespace LlamAcademy.Dinos.RoundManagement
                 {
                     Audio.PrehistoricAudioManager.Instance?.PlayButtonClick();
                     Environment.PrehistoricMapManager.LoadMap(Environment.PrehistoricMapType.VolcanicGorge, () =>
+                    {
+                        FullResetGame();
+                    });
+                }
+            }
+            else if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.VolcanicGorge)
+            {
+                GUI.backgroundColor = new Color(0.18f, 0.72f, 0.96f, 1f);
+                if (GUILayout.Button("<b><size=14>❄️ NÚI BĂNG TUYẾT\n(BẢN ĐỒ CUỐI)</size></b>", GUILayout.Height(62), GUILayout.Width(btnW)))
+                {
+                    Audio.PrehistoricAudioManager.Instance?.PlayButtonClick();
+                    Environment.PrehistoricMapManager.LoadMap(Environment.PrehistoricMapType.GlacialTundra, () =>
                     {
                         FullResetGame();
                     });

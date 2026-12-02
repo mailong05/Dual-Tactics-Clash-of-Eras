@@ -39,6 +39,7 @@ namespace LlamAcademy.Dinos.UI
         private Color _feedbackColor = Color.white;
         private float _feedbackTimer = 0f;
         private Vector2 _scrollPos = Vector2.zero;
+        private bool _isBusy = false;
 
         private void Awake()
         {
@@ -352,6 +353,9 @@ namespace LlamAcademy.Dinos.UI
                 if (GUILayout.Button("<b>🚪 ĐĂNG XUẤT</b>\n<size=10>Đổi sang tài khoản khác</size>", GUILayout.Height(44), GUILayout.Width(150)))
                 {
                     cloudMgr.LogoutAccount();
+                    _inputUsername = "";
+                    _inputPin = "";
+                    _inputDisplayName = "";
                     SetFeedback("Đã đăng xuất khỏi tài khoản Cloud.", true);
                 }
 
@@ -398,7 +402,8 @@ namespace LlamAcademy.Dinos.UI
 
                 // Button: Đăng nhập
                 GUI.backgroundColor = new Color(0.20f, 0.65f, 0.95f, 1f);
-                if (GUILayout.Button("<b>🔑 ĐĂNG NHẬP TÀI KHOẢN</b>\n<size=10>Đồng bộ dữ liệu từ đám mây</size>", GUILayout.Height(44)))
+                GUI.enabled = !_isBusy;
+                if (GUILayout.Button(_isBusy ? "<b>⏳ ĐANG ĐĂNG NHẬP...</b>" : "<b>🔑 ĐĂNG NHẬP TÀI KHOẢN</b>\n<size=10>Đồng bộ dữ liệu từ đám mây</size>", GUILayout.Height(44)) && !_isBusy)
                 {
                     if (string.IsNullOrWhiteSpace(_inputUsername))
                     {
@@ -414,8 +419,10 @@ namespace LlamAcademy.Dinos.UI
                     }
                     else
                     {
+                        _isBusy = true;
                         cloudMgr.LoginAccount(_inputUsername.Trim(), _inputPin.Trim(), (ok, msg, saveData) =>
                         {
+                            _isBusy = false;
                             SetFeedback(msg, ok);
                         });
                     }
@@ -423,7 +430,7 @@ namespace LlamAcademy.Dinos.UI
 
                 // Button: Tạo tài khoản mới
                 GUI.backgroundColor = new Color(0.15f, 0.75f, 0.45f, 1f);
-                if (GUILayout.Button("<b>✨ TẠO TÀI KHOẢN MỚI</b>\n<size=10>Đăng ký Tù Trưởng mới lên Cloud</size>", GUILayout.Height(44)))
+                if (GUILayout.Button(_isBusy ? "<b>⏳ ĐANG TẠO TÀI KHOẢN...</b>" : "<b>✨ TẠO TÀI KHOẢN MỚI</b>\n<size=10>Đăng ký Tù Trưởng mới lên Cloud</size>", GUILayout.Height(44)) && !_isBusy)
                 {
                     if (string.IsNullOrWhiteSpace(_inputUsername) || _inputUsername.Trim().Length < 3)
                     {
@@ -439,12 +446,15 @@ namespace LlamAcademy.Dinos.UI
                     }
                     else
                     {
+                        _isBusy = true;
                         cloudMgr.RegisterAccount(_inputUsername.Trim(), _inputPin.Trim(), _inputDisplayName.Trim(), (ok, msg) =>
                         {
+                            _isBusy = false;
                             SetFeedback(msg, ok);
                         });
                     }
                 }
+                GUI.enabled = true;
 
                 GUI.backgroundColor = Color.white;
                 GUILayout.EndHorizontal();

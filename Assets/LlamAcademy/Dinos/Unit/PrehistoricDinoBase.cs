@@ -2882,7 +2882,12 @@ namespace LlamAcademy.Dinos.Unit
 
             _CurrentSpeed = currentSpeed;
 
-            bool isMoving = !_IsEngagedInMelee && !_IsAttackingAnim && (Agent != null && Agent.isOnNavMesh && !Agent.isStopped && (currentSpeed > 0.15f || (Agent.hasPath && Agent.remainingDistance > 0.35f)));
+            bool isRoaringBoss = (this is BossDino bRoar && bRoar.IsRoaring);
+            bool hasCombatMoveIntent = Unit.IsCombatActive() && !isRoaringBoss &&
+                                       Agent != null && Agent.isOnNavMesh && !Agent.isStopped &&
+                                       (currentSpeed > 0.05f || Agent.hasPath || Agent.pathPending || TargetBase != null);
+            bool isMoving = !_IsEngagedInMelee && !_IsAttackingAnim && !isRoaringBoss &&
+                            (hasCombatMoveIntent || (Agent != null && Agent.isOnNavMesh && !Agent.isStopped && (currentSpeed > 0.15f || (Agent.hasPath && Agent.remainingDistance > 0.35f))));
 
             if (isMoving)
 
@@ -2914,7 +2919,6 @@ namespace LlamAcademy.Dinos.Unit
 
                 SetAnimatorBoolIfExists(ModelAnimator, "Run", isMoving && effectiveSpeed > 3.5f);
 
-                bool isRoaringBoss = (this is BossDino b && b.IsRoaring);
                 SetAnimatorBoolIfExists(ModelAnimator, "IsFighting", _IsEngagedInMelee && !isRoaringBoss);
 
             }
