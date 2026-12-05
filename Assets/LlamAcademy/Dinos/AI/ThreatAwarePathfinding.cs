@@ -30,6 +30,14 @@ namespace LlamAcademy.Dinos.AI
         SiegeBreaker         // Đột phá tường thành / Phá hủy chướng ngại vật
     }
 
+    public enum FlankLaneConstraint
+    {
+        None,
+        PositiveXWing,  // Cánh +X (Bên Trái màn hình Công Thành)
+        NegativeXWing,  // Cánh -X (Bên Phải màn hình Công Thành)
+        CenterCorridor  // Hành lang trung tâm |X| <= 9 (Lộ trình Đục Phá của Tanker)
+    }
+
     /// <summary>
     /// Node in the 2D Tactical Threat Grid
     /// </summary>
@@ -337,8 +345,8 @@ namespace LlamAcademy.Dinos.AI
             {
                 if (wall == null || !wall.gameObject.activeInHierarchy || wall.Health <= 0) continue;
                 string wn = wall.gameObject.name.ToLower();
-                // River bridges and walkways are walkable pathways, not blocking wall obstacles
-                if (wn.Contains("bridge") || wn.Contains("ramp") || wn.Contains("walkway") || wn.Contains("deck")) continue;
+                // Flat floor walkways/decks are passable floors, whereas Bridge_Tribal / Ramp_Tribal walls are destructible barriers
+                if (wn.Contains("walkway") || wn.Contains("deck") || wn.Contains("floor")) continue;
 
                 // In Tower Defense mode, scenic village structures should not add wall penalties unless placed by player
                 if (!isAssaultMode && !wall.gameObject.name.Contains("(Clone)"))
@@ -424,8 +432,8 @@ namespace LlamAcademy.Dinos.AI
 
                 // Các kiến trúc cảnh quan của ngôi làng (cầu sông, đường dốc, cổng vòm, lều bộ lạc, chòi canh) 
                 // TUYỆT ĐỐI không bao giờ bị nhận diện nhầm là rào chắn cản đường
-                bool isScenicStructure = un.Contains("bridge") || un.Contains("ramp") || un.Contains("arch") || 
-                                         un.Contains("hut") || un.Contains("tent") || un.Contains("platform") || 
+                bool isScenicStructure = un.Contains("arch") ||
+                                         un.Contains("hut") || un.Contains("tent") || un.Contains("platform") ||
                                          un.Contains("watchtower") || un.Contains("walkway") || un.Contains("deck");
 
                 // Phân loại tháp tấn công tầm xa thực sự
@@ -444,8 +452,8 @@ namespace LlamAcademy.Dinos.AI
                 {
                     if (isAssault)
                     {
-                        // Chế độ Công Thành: Hàng rào gỗ bao quanh làng của đối phương
-                        isBarricade = (unit is Wall) && (un.Contains("barricade") || un.Contains("palisade") || un.Contains("wall") || un.Contains("plank") || un.Contains("fence"));
+                        // Chế độ Công Thành: Hàng rào gỗ và cầu gỗ cản đường của đối phương
+                        isBarricade = (unit is Wall) && (un.Contains("barricade") || un.Contains("palisade") || un.Contains("wall") || un.Contains("plank") || un.Contains("fence") || un.Contains("bridge") || un.Contains("ramp"));
                     }
                     else
                     {
@@ -511,14 +519,21 @@ namespace LlamAcademy.Dinos.AI
             }
 
             // 4. Lập trước toàn bộ lộ trình Waypoints MỘT LẦN DUY NHẤT:
-            Vector3 leftSpawn = new Vector3(-8f, 0f, spawnPos.z);
-            Vector3 rightSpawn = new Vector3(8f, 0f, spawnPos.z);
+            // Camera Công Thành nhìn từ +Z về -Z: +X là Cánh Trái màn hình, -X là Cánh Phải màn hình
+            bool isAssaultMode = RoundManagement.PrehistoricGameModeManager.Instance != null &&
+                                 RoundManagement.PrehistoricGameModeManager.Instance.CurrentMode == RoundManagement.PrehistoricGameMode.DinoAssault;
+
+            Vector3 leftSpawn = isAssaultMode ? new Vector3(9f, 0f, spawnPos.z) : new Vector3(-9f, 0f, spawnPos.z);
+            Vector3 rightSpawn = isAssaultMode ? new Vector3(-9f, 0f, spawnPos.z) : new Vector3(9f, 0f, spawnPos.z);
             Vector3 centerSpawn = new Vector3(0f, 0f, spawnPos.z);
 
-            _cachedLeftFlankerPath = FindThreatAwarePathInternal(leftSpawn, basePos, DinoAISpeciesType.VelociraptorFlanker);
-            _cachedRightFlankerPath = FindThreatAwarePathInternal(rightSpawn, basePos, DinoAISpeciesType.VelociraptorFlanker);
+            FlankLaneConstraint leftConstraint = isAssaultMode ? FlankLaneConstraint.PositiveXWing : FlankLaneConstraint.NegativeXWing;
+            FlankLaneConstraint rightConstraint = isAssaultMode ? FlankLaneConstraint.NegativeXWing : FlankLaneConstraint.PositiveXWing;
+
+            _cachedLeftFlankerPath = FindThreatAwarePathInternal(leftSpawn, basePos, DinoAISpeciesType.VelociraptorFlanker, leftConstraint);
+            _cachedRightFlankerPath = FindThreatAwarePathInternal(rightSpawn, basePos, DinoAISpeciesType.VelociraptorFlanker, rightConstraint);
             _cachedFlankerPath = _cachedRightFlankerPath != null && _cachedRightFlankerPath.Count > 0 ? _cachedRightFlankerPath : _cachedLeftFlankerPath;
-            _cachedTankerPath = FindThreatAwarePathInternal(centerSpawn, basePos, DinoAISpeciesType.AnkylosaurusTanker);
+            _cachedTankerPath = FindThreatAwarePathInternal(centerSpawn, basePos, DinoAISpeciesType.AnkylosaurusTanker, FlankLaneConstraint.CenterCorridor);
 
             _cachedDirectRushPath = new List<Vector3>
             {
@@ -566,10 +581,22 @@ namespace LlamAcademy.Dinos.AI
 
             if (species == DinoAISpeciesType.VelociraptorFlanker)
             {
-                // Ở chế độ Công Thành hoặc khi chiến thuật là né tháp: luôn ưu tiên đường Flanker (đường Vàng Sáng / Xanh Lam)
+                // Ở chế độ Công Thành hoặc khi chiến thuật là né tháp: phân rõ nhánh Cánh Trái / Cánh Phải theo vị trí xuất phát
                 if (isAssault || CurrentWaveTacticalStrategy == DinoTacticalBehavior.FlankerEvasion)
                 {
-                    if (startPos.HasValue && startPos.Value.x < 0f && _cachedLeftFlankerPath != null && _cachedLeftFlankerPath.Count > 0)
+                    bool pickLeft = isAssault
+                        ? (startPos.HasValue ? startPos.Value.x >= 0f : UnityEngine.Random.value < 0.5f)
+                        : (startPos.HasValue ? startPos.Value.x < 0f : UnityEngine.Random.value < 0.5f);
+
+                    if (pickLeft && _cachedLeftFlankerPath != null && _cachedLeftFlankerPath.Count > 0)
+                    {
+                        return new List<Vector3>(_cachedLeftFlankerPath);
+                    }
+                    if (!pickLeft && _cachedRightFlankerPath != null && _cachedRightFlankerPath.Count > 0)
+                    {
+                        return new List<Vector3>(_cachedRightFlankerPath);
+                    }
+                    if (_cachedLeftFlankerPath != null && _cachedLeftFlankerPath.Count > 0)
                     {
                         return new List<Vector3>(_cachedLeftFlankerPath);
                     }
@@ -639,21 +666,16 @@ namespace LlamAcademy.Dinos.AI
         /// Evaluates: f(n) = g(n) + h(n)
         /// g(v) = g(u) + dist(u, v) * (1 + w_threat * Threat(v)) + w_wall * WallPenalty(v)
         /// </summary>
-        public List<Vector3> FindThreatAwarePath(Vector3 startPos, Vector3 targetPos, DinoAISpeciesType species)
+        public List<Vector3> FindThreatAwarePath(Vector3 startPos, Vector3 targetPos, DinoAISpeciesType species, FlankLaneConstraint laneConstraint = FlankLaneConstraint.None)
         {
-            return FindThreatAwarePathInternal(startPos, targetPos, species);
+            return FindThreatAwarePathInternal(startPos, targetPos, species, laneConstraint);
         }
 
-        private List<Vector3> FindThreatAwarePathInternal(Vector3 startPos, Vector3 targetPos, DinoAISpeciesType species)
+        private List<Vector3> FindThreatAwarePathInternal(Vector3 startPos, Vector3 targetPos, DinoAISpeciesType species, FlankLaneConstraint laneConstraint = FlankLaneConstraint.None)
         {
             if (_grid == null || !_isGridInitialized) InitializeGrid();
             if (_grid == null) return new List<Vector3> { targetPos };
 
-            // Species-specific behavioral weights:
-            // - Velociraptor (Flanker): wThreat = 4.0 (strictly avoids tower fire, seeks blind spots), wWall = 3.0
-            // - Ankylosaurus (Tanker): wThreat = 0.25 (ignores tower fire), wWall = 0.15 (smashes through walls)
-            // - Pterodactyl (Flyer): wThreat = 1.0, wWall = 0 (flies over walls)
-            // - TRex (Apex Boss): wThreat = 0.45, wWall = 0.2
             float wThreat = 3.5f;
             float wWall = 2.0f;
 
@@ -661,15 +683,16 @@ namespace LlamAcademy.Dinos.AI
             {
                 case DinoAISpeciesType.VelociraptorFlanker:
                     bool isCenterHeavy = IsCenterEntranceHeavyThreat();
-                    if (isCenterHeavy)
+                    bool enforceWingFlank = laneConstraint == FlankLaneConstraint.PositiveXWing || laneConstraint == FlankLaneConstraint.NegativeXWing;
+                    if (isCenterHeavy || enforceWingFlank)
                     {
-                        // HỎA LỰC MẠNH Ở ĐẦU LÀNG: Velociraptor dùng chiến thuật BỌC SƯỜN NÉ THÁP (Flanker Evasion)
+                        // BỌC SƯỜN NÉ THÁP: tách rõ hai cánh và ưu tiên mép sườn thay vì dồn hết về một bên
                         wThreat = 6.5f;
-                        wWall = 25f;
+                        wWall = 18.0f;
                     }
                     else
                     {
-                        // HỎA LỰC YẾU HOẶC KHÔNG CÓ THÁP: Đổi thành XUNG PHONG BẦY ĐÀN (Swarm Rush), xông thẳng trung lộ!
+                        // HỎA LỰC YẾU HOẶC KHÔNG CÓ THÁP: XUNG PHONG BẦY ĐÀN theo trung lộ
                         wThreat = 0.5f;
                         wWall = 1.2f;
                     }
@@ -783,26 +806,64 @@ namespace LlamAcademy.Dinos.AI
                         float wallPenalty = wWall * neighbor.WallPenalty;
                         float flankBonusPenalty = 0f;
 
-                        // CHIẾN THUẬT THÍCH ỨNG CHO VELOCIRAPTOR:
-                        if (species == DinoAISpeciesType.VelociraptorFlanker)
+                        // TÁCH LÀN BỌC SƯỜN / ĐỤC PHÁ ĐỘC LẬP THEO CÁNH:
+                        // Không cho đường Cánh Trái / Cánh Phải tự ý cắt ngang sang phía đối diện khi còn ở ngoài sân trước căn cứ
+                        if (laneConstraint == FlankLaneConstraint.PositiveXWing)
+                        {
+                            if (neighbor.WorldPos.z > targetPos.z + 10.0f && neighbor.WorldPos.x < 1.5f)
+                            {
+                                continue;
+                            }
+                            if (neighbor.WorldPos.z > 0f && neighbor.WorldPos.x < 7.0f)
+                            {
+                                flankBonusPenalty += 22f;
+                            }
+                            if (neighbor.WorldPos.x >= 9.0f && neighbor.WorldPos.x <= 24.5f)
+                            {
+                                threatFactor *= 0.35f;
+                            }
+                        }
+                        else if (laneConstraint == FlankLaneConstraint.NegativeXWing)
+                        {
+                            if (neighbor.WorldPos.z > targetPos.z + 10.0f && neighbor.WorldPos.x > -1.5f)
+                            {
+                                continue;
+                            }
+                            if (neighbor.WorldPos.z > 0f && neighbor.WorldPos.x > -7.0f)
+                            {
+                                flankBonusPenalty += 22f;
+                            }
+                            if (neighbor.WorldPos.x >= -25.5f && neighbor.WorldPos.x <= -9.0f)
+                            {
+                                threatFactor *= 0.35f;
+                            }
+                        }
+                        else if (laneConstraint == FlankLaneConstraint.CenterCorridor)
+                        {
+                            if (neighbor.WorldPos.z > targetPos.z + 8.0f && Mathf.Abs(neighbor.WorldPos.x) > 9.0f)
+                            {
+                                flankBonusPenalty += 45f;
+                            }
+                        }
+                        else if (species == DinoAISpeciesType.VelociraptorFlanker)
                         {
                             bool isCenterHeavy = IsCenterEntranceHeavyThreat();
                             if (isCenterHeavy)
                             {
-                                bool isLeftFlank = startPos.x < 0f;
+                                bool isLeftWing = startPos.x >= 0f;
 
                                 // Khi còn ở ngoài sông (Z > 2.0f), ưu tiên né tim đường (X: -4.5..4.5) để tránh hỏa lực tập trung
                                 if (neighbor.WorldPos.z > 2.0f && Mathf.Abs(neighbor.WorldPos.x) < 4.5f)
                                 {
-                                    flankBonusPenalty += 25f; // Nudge nhẹ để né tim đường, tuyệt đối không làm đứt đường A*
+                                    flankBonusPenalty += 25f;
                                 }
 
-                                // Khuyến khích di chuyển men theo hành lang sườn tương ứng (X: -12..-5 hoặc X: 5..12)
-                                if (isLeftFlank && neighbor.WorldPos.x >= -12.0f && neighbor.WorldPos.x <= -5.0f)
+                                // Khuyến khích di chuyển men theo hành lang sườn tương ứng
+                                if (isLeftWing && neighbor.WorldPos.x >= 5.0f && neighbor.WorldPos.x <= 16.0f)
                                 {
                                     threatFactor *= 0.3f;
                                 }
-                                else if (!isLeftFlank && neighbor.WorldPos.x >= 5.0f && neighbor.WorldPos.x <= 12.0f)
+                                else if (!isLeftWing && neighbor.WorldPos.x >= -16.0f && neighbor.WorldPos.x <= -5.0f)
                                 {
                                     threatFactor *= 0.3f;
                                 }
@@ -837,18 +898,32 @@ namespace LlamAcademy.Dinos.AI
             // Fallback an toàn: Nếu A* không chạm được mục tiêu (ví dụ bị vật cản bịt kín), lập tức dùng hành lang an toàn tiến về làng
             if (closestDist > CellSize * 3.5f)
             {
-                return GetGuaranteedCorridorPath(startPos, targetPos, species);
+                return GetGuaranteedCorridorPath(startPos, targetPos, species, laneConstraint);
             }
 
             return RetracePath(startNode, closestReachedNode);
         }
 
-        public List<Vector3> GetGuaranteedCorridorPath(Vector3 startPos, Vector3 targetPos, DinoAISpeciesType species)
+        public List<Vector3> GetGuaranteedCorridorPath(Vector3 startPos, Vector3 targetPos, DinoAISpeciesType species, FlankLaneConstraint laneConstraint = FlankLaneConstraint.None)
         {
+            if (laneConstraint == FlankLaneConstraint.PositiveXWing || laneConstraint == FlankLaneConstraint.NegativeXWing)
+            {
+                float flankX = (laneConstraint == FlankLaneConstraint.PositiveXWing) ? 14.0f : -14.0f;
+                return new List<Vector3>
+                {
+                    startPos,
+                    new Vector3(flankX, 0f, 12f),
+                    new Vector3(flankX, 0f, -4f),
+                    new Vector3(flankX * 0.65f, 0f, -20f),
+                    new Vector3(-2.2f, 0f, -30f),
+                    targetPos
+                };
+            }
+
             bool isCenterHeavy = IsCenterEntranceHeavyThreat();
             if (species == DinoAISpeciesType.VelociraptorFlanker && isCenterHeavy)
             {
-                float flankX = (startPos.x < 0f) ? -8.0f : 8.0f;
+                float flankX = (startPos.x < 0f) ? -12.0f : 12.0f;
                 return new List<Vector3>
                 {
                     startPos,
@@ -881,7 +956,7 @@ namespace LlamAcademy.Dinos.AI
                 if (curr.WorldPos.z <= startNode.WorldPos.z + 1.0f)
                 {
                     Vector3 pt = curr.WorldPos;
-                    pt.x = Mathf.Clamp(pt.x, -22f, 22f);
+                    pt.x = Mathf.Clamp(pt.x, -25.5f, 24.5f);
                     path.Add(pt);
                 }
                 curr = curr.Parent;

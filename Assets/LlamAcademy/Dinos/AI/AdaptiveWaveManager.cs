@@ -347,15 +347,14 @@ namespace LlamAcademy.Dinos.AI
             float flyerProb = pred.ArchetypeDistribution != null && pred.ArchetypeDistribution.Length > 1 ? pred.ArchetypeDistribution[1] : 0.25f;
             float tankProb = pred.ArchetypeDistribution != null && pred.ArchetypeDistribution.Length > 2 ? pred.ArchetypeDistribution[2] : 0.30f;
 
-            int normalCount = Mathf.Max(6, totalMonsters - bossSpawnCount);
+            int normalCount = Mathf.Max(4, totalMonsters - bossSpawnCount);
             int raptorCount;
             int pteroCount;
             int ankylCount;
 
             if (pred.WallCount == 0)
             {
-                // CĂN CỨ MỞ (0 TƯỜNG):
-                // Màn 1: 100% bầy Velociraptor chạy thẳng
+                // CĂN CỨ MỞ (0 TƯỜNG): Tối ưu hóa bằng bầy Velociraptor tốc độ cao + né đòn
                 if (waveIndex == 1)
                 {
                     raptorCount = normalCount;
@@ -364,18 +363,19 @@ namespace LlamAcademy.Dinos.AI
                 }
                 else if (waveIndex == 2)
                 {
-                    pteroCount = Mathf.RoundToInt(normalCount * Mathf.Min(flyerProb, 0.25f));
+                    pteroCount = Mathf.RoundToInt(normalCount * Mathf.Clamp(flyerProb, 0.1f, 0.25f));
                     ankylCount = 0;
-                    raptorCount = normalCount - pteroCount;
+                    raptorCount = Mathf.Max(3, normalCount - pteroCount);
                 }
                 else
                 {
                     float sum = runnerProb + flyerProb + tankProb;
                     if (sum > 0f) { runnerProb /= sum; flyerProb /= sum; tankProb /= sum; }
-                    pteroCount = Mathf.RoundToInt(normalCount * flyerProb);
-                    ankylCount = Mathf.RoundToInt(normalCount * tankProb);
-                    raptorCount = normalCount - (pteroCount + ankylCount);
-                    if (raptorCount < 4) raptorCount = 4;
+                    // Căn cứ không tường: giới hạn Thiết giáp tối đa <= 15%, ưu tiên bầy Velociraptor
+                    float cappedTank = Mathf.Min(tankProb, 0.15f);
+                    pteroCount = Mathf.RoundToInt(normalCount * Mathf.Clamp(flyerProb, 0.15f, 0.30f));
+                    ankylCount = Mathf.RoundToInt(normalCount * cappedTank);
+                    raptorCount = Mathf.Max(3, normalCount - (pteroCount + ankylCount));
                 }
             }
             else
@@ -385,13 +385,13 @@ namespace LlamAcademy.Dinos.AI
                 // Tăng quái bay Pterodactyl và thiết giáp Ankylosaurus phá tường (kể cả từ Wave 1 hoặc 2)
                 float sum = runnerProb + flyerProb + tankProb;
                 if (sum > 0f) { runnerProb /= sum; flyerProb /= sum; tankProb /= sum; }
-                pteroCount = Mathf.Max(2, Mathf.RoundToInt(normalCount * flyerProb));
+                pteroCount = Mathf.Max(1, Mathf.RoundToInt(normalCount * flyerProb));
                 ankylCount = Mathf.Max(1, Mathf.RoundToInt(normalCount * tankProb));
-                raptorCount = Mathf.Max(3, normalCount - (pteroCount + ankylCount));
+                raptorCount = Mathf.Max(2, normalCount - (pteroCount + ankylCount));
             }
 
-            // Đảm bảo tổng số lượng quái tối thiểu hợp lý cho mỗi màn
-            int minTotal = 13 + (waveIndex - 1) * 3;
+            // Đảm bảo tổng số lượng quái tối thiểu hợp lý cho mỗi màn (đã giảm 40%)
+            int minTotal = Mathf.Max(8, Mathf.RoundToInt((13 + (waveIndex - 1) * 3) * 0.6f));
             if (raptorCount + pteroCount + ankylCount < minTotal)
             {
                 raptorCount += (minTotal - (raptorCount + pteroCount + ankylCount));

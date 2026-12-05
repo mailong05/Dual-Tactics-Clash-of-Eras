@@ -390,16 +390,40 @@ namespace LlamAcademy.Dinos.Cloud
 
         private TelemetryPayload BuildCurrentTelemetryPayload(int roundNumber)
         {
-            int watchtowers = FindObjectsByType<ArcherTower>(FindObjectsSortMode.None).Length;
-            int ballistas = FindObjectsByType<BallistaTower>(FindObjectsSortMode.None).Length;
-            int catapults = FindObjectsByType<CatapultTower>(FindObjectsSortMode.None).Length;
-            int shamans = FindObjectsByType<TeslaTower>(FindObjectsSortMode.None).Length;
-            int tarpits = FindObjectsByType<FrostTower>(FindObjectsSortMode.None).Length;
-            int spiketraps = FindObjectsByType<GroundTrap>(FindObjectsSortMode.None).Length;
-            int barricades = FindObjectsByType<Wall>(FindObjectsSortMode.None).Length;
+            int watchtowers = FindObjectsByType<ArcherTower>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length;
+            int ballistas = FindObjectsByType<BallistaTower>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length;
+            int catapults = FindObjectsByType<CatapultTower>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length;
+            int shamans = FindObjectsByType<TeslaTower>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length;
+            int tarpits = FindObjectsByType<FrostTower>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length;
+            int spiketraps = FindObjectsByType<GroundTrap>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length;
+            int defenders = FindObjectsByType<Enemy.Defender>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length;
 
-            int currentGold = TowerPlacer.Instance != null ? TowerPlacer.Instance.Gold : 200;
+            bool isAssault = PrehistoricGameModeManager.Instance != null &&
+                             PrehistoricGameModeManager.Instance.CurrentMode == PrehistoricGameMode.DinoAssault;
+            int barricades = 0;
+            var allWalls = FindObjectsByType<Wall>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < allWalls.Length; i++)
+            {
+                if (allWalls[i] == null || !allWalls[i].gameObject.activeInHierarchy || allWalls[i].Health <= 0) continue;
+                if (!isAssault && !allWalls[i].gameObject.name.Contains("(Clone)")) continue;
+                barricades++;
+            }
+
+            int currentGold = isAssault && DinoSpawner.Instance != null
+                ? DinoSpawner.Instance.ResourcesToSpend
+                : (TowerPlacer.Instance != null ? TowerPlacer.Instance.Gold : 200);
+
             int baseHp = 100;
+            if (isAssault && PrehistoricGameModeManager.Instance?.VillageBase != null)
+            {
+                var vb = PrehistoricGameModeManager.Instance.VillageBase;
+                if (vb.MaxHealth > 0) baseHp = Mathf.Clamp(Mathf.RoundToInt((float)vb.Health / vb.MaxHealth * 100f), 0, 100);
+            }
+            else if (PrehistoricGameplayManager.Instance != null && PrehistoricGameplayManager.Instance.MaxBaseHealth > 0)
+            {
+                baseHp = Mathf.Clamp(Mathf.RoundToInt(
+                    (float)PrehistoricGameplayManager.Instance.CurrentBaseHealth / PrehistoricGameplayManager.Instance.MaxBaseHealth * 100f), 0, 100);
+            }
 
             return new TelemetryPayload
             {
@@ -407,9 +431,7 @@ namespace LlamAcademy.Dinos.Cloud
                 round = Mathf.Max(1, roundNumber),
                 gold = Mathf.Max(0, currentGold),
                 base_hp = baseHp,
-                game_mode = PrehistoricGameModeManager.Instance != null
-                    ? PrehistoricGameModeManager.Instance.CurrentMode.ToString()
-                    : "TowerDefense",
+                game_mode = isAssault ? "DinoAssault" : "TowerDefense",
                 watchtowers = watchtowers,
                 ballistas = ballistas,
                 catapults = catapults,
@@ -417,8 +439,9 @@ namespace LlamAcademy.Dinos.Cloud
                 tarpits = tarpits,
                 spiketraps = spiketraps,
                 barricades = barricades,
+                defenders = defenders,
                 avg_survival_sec = 8.5f,
-                defense_density = Mathf.Clamp(barricades + spiketraps + tarpits, 0, 10) / 2.0f
+                defense_density = Mathf.Clamp(barricades + spiketraps + tarpits + shamans + defenders, 0, 20) / 2.0f
             };
         }
 
@@ -1022,8 +1045,11 @@ namespace LlamAcademy.Dinos.Cloud
             }
             bool arBannerVisible = !isMainMenuOpen && AR.ARTabletopController.Instance != null && AR.ARTabletopController.Instance.IsARModeActive;
 
-            float width = _isPanelExpanded ? 445f : 390f;
-            float baseHeight = (!string.IsNullOrEmpty(LastTacticalRationale) && !LastTacticalRationale.Contains("standby")) ? 62f : 44f;
+            bool showDevAiSubtitle = AI.PrehistoricDeveloperMode.IsDeveloperMode;
+            float width = Mathf.Min(_isPanelExpanded ? 470f : 445f, Mobile.MobileUIHelper.ScreenWidth - 32f);
+            float baseHeight = (showDevAiSubtitle && !string.IsNullOrEmpty(LastTacticalRationale) && !LastTacticalRationale.Contains("standby"))
+                ? 68f
+                : (showDevAiSubtitle ? 50f : 32f);
             float height = _isPanelExpanded ? (baseHeight + 250f) : baseHeight;
             float x = isMainMenuOpen ? 16f : (Mobile.MobileUIHelper.ScreenWidth - width) / 2f;
             float y = isMainMenuOpen ? 14f : (arBannerVisible ? 96f : 10f);
@@ -1044,16 +1070,15 @@ namespace LlamAcademy.Dinos.Cloud
                 ? "CONNECTING..."
                 : (IsCloudConnected ? $"ONLINE ({endpointMode})" : "STANDBY (Local AI)");
             string accountBadge = IsLoggedIn ? $" | <color=#38BDF8>👤 {CurrentDisplayName}</color>" : "";
-            GUILayout.Label($"<b>☁ IO CLOUD:</b> <color={statusColor}>{statusText}</color>{accountBadge}", GetCloudStatusStyle());
+            GUILayout.Label($"<b>☁ IO CLOUD:</b> <color={statusColor}>{statusText}</color>{accountBadge}", GetCloudStatusStyle(), GUILayout.ExpandWidth(true));
 
-            GUILayout.FlexibleSpace();
             GUI.enabled = !_isConnecting;
-            if (GUILayout.Button(IsCloudConnected ? "Ping ✓" : "Connect", GUILayout.Width(62), GUILayout.Height(18)))
+            if (GUILayout.Button(IsCloudConnected ? "Ping ✓" : "Connect", GUILayout.Width(58), GUILayout.Height(19)))
             {
                 StartCoroutine(CheckCloudLiveness());
             }
             GUI.enabled = true;
-            if (GUILayout.Button(_isPanelExpanded ? "▴ Ẩn" : "▾ Chi tiết", GUILayout.Width(68), GUILayout.Height(18)))
+            if (GUILayout.Button(_isPanelExpanded ? "▴ Ẩn" : "▾ Chi tiết", GUILayout.Width(66), GUILayout.Height(19)))
             {
                 _isPanelExpanded = !_isPanelExpanded;
                 if (_isPanelExpanded && IsCloudConnected)
@@ -1063,14 +1088,17 @@ namespace LlamAcademy.Dinos.Cloud
             }
             GUILayout.EndHorizontal();
 
-            string aiSubtitle = string.IsNullOrEmpty(ActiveEventName)
-                ? "🧠 <b>AI DIRECTOR:</b> PrehistoricTacticsNet"
-                : $"🧠 <b>AI DIRECTOR</b> | 🎉 {ActiveEventName}";
-            GUILayout.Label(aiSubtitle, GetCloudSubStyle());
-
-            if (!string.IsNullOrEmpty(LastTacticalRationale) && !LastTacticalRationale.Contains("standby"))
+            if (showDevAiSubtitle)
             {
-                GUILayout.Label($"<i>\"{LastTacticalRationale}\"</i>", GetCloudRationaleStyle());
+                string aiSubtitle = string.IsNullOrEmpty(ActiveEventName)
+                    ? "🧠 <b>AI DIRECTOR:</b> PrehistoricTacticsNet"
+                    : $"🧠 <b>AI DIRECTOR</b> | 🎉 {ActiveEventName}";
+                GUILayout.Label(aiSubtitle, GetCloudSubStyle());
+
+                if (!string.IsNullOrEmpty(LastTacticalRationale) && !LastTacticalRationale.Contains("standby"))
+                {
+                    GUILayout.Label($"<i>\"{LastTacticalRationale}\"</i>", GetCloudRationaleStyle());
+                }
             }
 
             if (_isPanelExpanded)
@@ -1222,6 +1250,7 @@ namespace LlamAcademy.Dinos.Cloud
         public int tarpits;
         public int spiketraps;
         public int barricades;
+        public int defenders;
         public float avg_survival_sec;
         public float defense_density;
     }

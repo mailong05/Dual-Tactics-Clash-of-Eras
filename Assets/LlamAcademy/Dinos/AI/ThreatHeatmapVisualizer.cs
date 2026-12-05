@@ -82,8 +82,20 @@ namespace LlamAcademy.Dinos.AI
             {
                 ThreatAwarePathfinding.Instance.OnThreatFieldUpdated += HandleThreatFieldUpdated;
             }
+            if (RoundManagement.PrehistoricGameModeManager.Instance != null)
+            {
+                RoundManagement.PrehistoricGameModeManager.Instance.OnGameModeChanged += HandleGameModeChanged;
+            }
 
             SetVisibility(IsHeatmapVisible);
+        }
+
+        private void HandleGameModeChanged(RoundManagement.PrehistoricGameMode _)
+        {
+            if (!IsHeatmapVisible) return;
+            ThreatAwarePathfinding.Instance?.RecalculateThreatField();
+            UpdateHeatmapTexture();
+            RefreshVisualPaths();
         }
 
         private void HandleThreatFieldUpdated()
@@ -106,6 +118,10 @@ namespace LlamAcademy.Dinos.AI
             {
                 ThreatAwarePathfinding.Instance.OnThreatFieldUpdated -= HandleThreatFieldUpdated;
             }
+            if (RoundManagement.PrehistoricGameModeManager.Instance != null)
+            {
+                RoundManagement.PrehistoricGameModeManager.Instance.OnGameModeChanged -= HandleGameModeChanged;
+            }
             if (_heatmapTexture != null) Destroy(_heatmapTexture);
             if (_heatmapMesh != null) Destroy(_heatmapMesh);
             if (_overlayMaterial != null) Destroy(_overlayMaterial);
@@ -114,6 +130,8 @@ namespace LlamAcademy.Dinos.AI
 
         private void Update()
         {
+            if (!PrehistoricDeveloperMode.IsDeveloperMode) return;
+
             // Bỏ qua phím tắt khi người chơi đang mở Menu, Cài đặt, hoặc gõ văn bản
             if (UI.PrehistoricUIModalManager.IsAnyModalOpen()) return;
 
@@ -127,11 +145,17 @@ namespace LlamAcademy.Dinos.AI
 
         public void ToggleHeatmap()
         {
+            if (!PrehistoricDeveloperMode.IsDeveloperMode)
+            {
+                SetVisibility(false);
+                return;
+            }
             SetVisibility(!IsHeatmapVisible);
         }
 
         public void SetVisibility(bool visible)
         {
+            visible = visible && PrehistoricDeveloperMode.IsDeveloperMode;
             IsHeatmapVisible = visible;
             if (visible)
             {
@@ -348,28 +372,35 @@ namespace LlamAcademy.Dinos.AI
             _overlayRenderer.material = _overlayMaterial;
         }
 
+        private static readonly Color RightFlankerStartColor = new Color(1.0f, 0.92f, 0.15f, 0.98f);
+        private static readonly Color RightFlankerEndColor = new Color(1.0f, 0.78f, 0.08f, 0.98f);
+        private static readonly Color LeftFlankerStartColor = new Color(0.10f, 0.92f, 1.0f, 0.98f);
+        private static readonly Color LeftFlankerEndColor = new Color(0.05f, 0.72f, 1.0f, 0.98f);
+        private static readonly Color TankerStartColor = new Color(1.0f, 0.45f, 0.10f, 0.98f);
+        private static readonly Color TankerEndColor = new Color(0.95f, 0.15f, 0.15f, 0.98f);
+
         private void CreatePathLineRenderers()
         {
-            // Flanker Path Right (Vàng Sáng / Yellow)
+            // Flanker Path Right (Vàng Sáng / Bright Gold-Yellow)
             GameObject flankerGO = new GameObject("Threat_Flanker_Path_Line");
             flankerGO.transform.SetParent(transform);
             flankerGO.layer = 0;
             _flankerLine = flankerGO.AddComponent<LineRenderer>();
-            ConfigureLineRenderer(_flankerLine, new Color(1.0f, 0.88f, 0.15f, 0.95f), new Color(1.0f, 0.70f, 0.10f, 0.95f), 0.55f);
+            ConfigureLineRenderer(_flankerLine, RightFlankerStartColor, RightFlankerEndColor, 0.55f);
 
-            // Flanker Path Left (Xanh Lam / Cyan)
+            // Flanker Path Left (Xanh Lam / Cyan-Blue)
             GameObject flankerLeftGO = new GameObject("Threat_Flanker_Left_Path_Line");
             flankerLeftGO.transform.SetParent(transform);
             flankerLeftGO.layer = 0;
             _flankerLineLeft = flankerLeftGO.AddComponent<LineRenderer>();
-            ConfigureLineRenderer(_flankerLineLeft, new Color(0.12f, 0.95f, 0.82f, 0.95f), new Color(0.10f, 0.85f, 0.40f, 0.95f), 0.55f);
+            ConfigureLineRenderer(_flankerLineLeft, LeftFlankerStartColor, LeftFlankerEndColor, 0.55f);
 
             // Tanker Path (Cam Đỏ / Crimson)
             GameObject tankerGO = new GameObject("Threat_Tanker_Path_Line");
             tankerGO.transform.SetParent(transform);
             tankerGO.layer = 0;
             _tankerLine = tankerGO.AddComponent<LineRenderer>();
-            ConfigureLineRenderer(_tankerLine, new Color(1.0f, 0.45f, 0.10f, 0.95f), new Color(0.95f, 0.15f, 0.15f, 0.95f), 0.65f);
+            ConfigureLineRenderer(_tankerLine, TankerStartColor, TankerEndColor, 0.65f);
         }
 
         private void ConfigureLineRenderer(LineRenderer line, Color startColor, Color endColor, float width)
@@ -377,19 +408,28 @@ namespace LlamAcademy.Dinos.AI
             line.useWorldSpace = true;
             line.startWidth = width;
             line.endWidth = width * 0.7f;
-            line.startColor = startColor;
-            line.endColor = endColor;
 
-            // Sprites/Default hỗ trợ chuẩn Vertex Color của LineRenderer trong cả URP và Built-in không bị tẩy trắng
+            // Sprites/Default hỗ trợ chuẩn Vertex Color của LineRenderer và nhân với material.color,
+            // nên material dùng Color.white để không bị ám/tối màu khi đổi màu đường theo chế độ chơi.
             Shader shader = Shader.Find("Sprites/Default");
             if (shader == null) shader = Shader.Find("GUI/Text Shader");
             if (shader == null) shader = Shader.Find("Universal Render Pipeline/Unlit");
             Material mat = new Material(shader);
-            mat.color = startColor;
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", startColor);
-            if (mat.HasProperty("_Color")) mat.SetColor("_Color", startColor);
             mat.renderQueue = 3250;
             line.material = mat;
+
+            ApplyLineColors(line, startColor, endColor);
+
+            line.positionCount = 0;
+            line.enabled = false;
+        }
+
+        private void ApplyLineColors(LineRenderer line, Color startColor, Color endColor)
+        {
+            if (line == null) return;
+
+            line.startColor = startColor;
+            line.endColor = endColor;
 
             Gradient gradient = new Gradient();
             gradient.SetKeys(
@@ -398,8 +438,15 @@ namespace LlamAcademy.Dinos.AI
             );
             line.colorGradient = gradient;
 
-            line.positionCount = 0;
-            line.enabled = false;
+            if (line.material != null)
+            {
+                bool isUnlitColorOnly = line.material.shader != null &&
+                                        line.material.shader.name == "Universal Render Pipeline/Unlit";
+                Color matTint = isUnlitColorOnly ? startColor : Color.white;
+                line.material.color = matTint;
+                if (line.material.HasProperty("_BaseColor")) line.material.SetColor("_BaseColor", matTint);
+                if (line.material.HasProperty("_Color")) line.material.SetColor("_Color", matTint);
+            }
         }
 
         public void UpdateHeatmapTexture()
@@ -466,6 +513,11 @@ namespace LlamAcademy.Dinos.AI
 
             if (isAssaultMode)
             {
+                // Luôn khôi phục đúng màu sắc chuẩn của chế độ Công Thành (tránh thừa hưởng màu Xanh Lam từ Thủ Thành)
+                ApplyLineColors(_flankerLineLeft, LeftFlankerStartColor, LeftFlankerEndColor);
+                ApplyLineColors(_flankerLine, RightFlankerStartColor, RightFlankerEndColor);
+                ApplyLineColors(_tankerLine, TankerStartColor, TankerEndColor);
+
                 // Chế độ Công thành: Khủng long xuất trận từ Rừng phía Bắc (+25f) tiến về phía Nam (-38.26f) vào Căn cứ Làng
                 spawnPos = new Vector3(0f, 0f, 25f);
                 basePos = (RoundManagement.PrehistoricGameModeManager.Instance.VillageBase != null)
@@ -478,18 +530,9 @@ namespace LlamAcademy.Dinos.AI
                     var lockedFlankerRight = ThreatAwarePathfinding.Instance.CachedRightFlankerPath;
                     var lockedFlankerLeft = ThreatAwarePathfinding.Instance.CachedLeftFlankerPath;
                     var lockedTanker = ThreatAwarePathfinding.Instance.CachedTankerPath;
-                    if (lockedFlankerRight != null && lockedFlankerRight.Count > 0)
-                    {
-                        DrawLinePath(_flankerLine, lockedFlankerRight, 0.40f);
-                    }
-                    if (lockedFlankerLeft != null && lockedFlankerLeft.Count > 0)
-                    {
-                        DrawLinePath(_flankerLineLeft, lockedFlankerLeft, 0.40f);
-                    }
-                    if (lockedTanker != null && lockedTanker.Count > 0)
-                    {
-                        DrawLinePath(_tankerLine, lockedTanker, 0.50f);
-                    }
+                    DrawLinePath(_flankerLine, lockedFlankerRight, 0.40f);
+                    DrawLinePath(_flankerLineLeft, lockedFlankerLeft, 0.40f);
+                    DrawLinePath(_tankerLine, lockedTanker, 0.50f);
                     return;
                 }
             }
@@ -506,48 +549,33 @@ namespace LlamAcademy.Dinos.AI
             {
                 if (isAssaultMode)
                 {
-                    List<Vector3> leftFlanker = ThreatAwarePathfinding.Instance.FindThreatAwarePath(new Vector3(-8f, 0f, spawnPos.z), basePos, DinoAISpeciesType.VelociraptorFlanker);
+                    // Camera Công Thành nhìn về -Z: +X là Cánh Trái màn hình (Xanh Lam), -X là Cánh Phải màn hình (Vàng Sáng)
+                    List<Vector3> leftFlanker = ThreatAwarePathfinding.Instance.FindThreatAwarePath(
+                        new Vector3(9f, 0f, spawnPos.z), basePos, DinoAISpeciesType.VelociraptorFlanker, FlankLaneConstraint.PositiveXWing);
                     DrawLinePath(_flankerLineLeft, leftFlanker, 0.40f);
 
-                    List<Vector3> rightFlanker = ThreatAwarePathfinding.Instance.FindThreatAwarePath(new Vector3(8f, 0f, spawnPos.z), basePos, DinoAISpeciesType.VelociraptorFlanker);
+                    List<Vector3> rightFlanker = ThreatAwarePathfinding.Instance.FindThreatAwarePath(
+                        new Vector3(-9f, 0f, spawnPos.z), basePos, DinoAISpeciesType.VelociraptorFlanker, FlankLaneConstraint.NegativeXWing);
                     DrawLinePath(_flankerLine, rightFlanker, 0.40f);
 
-                    List<Vector3> tankerPath = ThreatAwarePathfinding.Instance.FindThreatAwarePath(new Vector3(0f, 0f, spawnPos.z), basePos, DinoAISpeciesType.AnkylosaurusTanker);
+                    List<Vector3> tankerPath = ThreatAwarePathfinding.Instance.FindThreatAwarePath(
+                        new Vector3(0f, 0f, spawnPos.z), basePos, DinoAISpeciesType.AnkylosaurusTanker, FlankLaneConstraint.CenterCorridor);
                     DrawLinePath(_tankerLine, tankerPath, 0.50f);
                 }
                 else
                 {
                     bool isCenterHeavy = ThreatAwarePathfinding.Instance != null && ThreatAwarePathfinding.Instance.IsCenterEntranceHeavyThreat();
-                    if (_flankerLine != null)
-                    {
-                        Color flankStart = isCenterHeavy ? new Color(0.12f, 0.95f, 0.82f, 0.95f) : new Color(1.0f, 0.88f, 0.15f, 0.95f);
-                        Color flankEnd = isCenterHeavy ? new Color(0.10f, 0.85f, 0.40f, 0.95f) : new Color(1.0f, 0.70f, 0.10f, 0.95f);
-                        _flankerLine.startColor = flankStart;
-                        _flankerLine.endColor = flankEnd;
-                        if (_flankerLine.material != null)
-                        {
-                            _flankerLine.material.color = flankStart;
-                            if (_flankerLine.material.HasProperty("_BaseColor")) _flankerLine.material.SetColor("_BaseColor", flankStart);
-                            if (_flankerLine.material.HasProperty("_Color")) _flankerLine.material.SetColor("_Color", flankStart);
-                        }
-                    }
+                    if (isCenterHeavy)
+                        ApplyLineColors(_flankerLine, LeftFlankerStartColor, LeftFlankerEndColor);
+                    else
+                        ApplyLineColors(_flankerLine, RightFlankerStartColor, RightFlankerEndColor);
+
                     if (_flankerLineLeft != null)
                     {
                         _flankerLineLeft.positionCount = 0;
+                        _flankerLineLeft.enabled = false;
                     }
-                    if (_tankerLine != null)
-                    {
-                        Color tankerStart = new Color(1.0f, 0.45f, 0.10f, 0.95f);
-                        Color tankerEnd = new Color(0.95f, 0.15f, 0.15f, 0.95f);
-                        _tankerLine.startColor = tankerStart;
-                        _tankerLine.endColor = tankerEnd;
-                        if (_tankerLine.material != null)
-                        {
-                            _tankerLine.material.color = tankerStart;
-                            if (_tankerLine.material.HasProperty("_BaseColor")) _tankerLine.material.SetColor("_BaseColor", tankerStart);
-                            if (_tankerLine.material.HasProperty("_Color")) _tankerLine.material.SetColor("_Color", tankerStart);
-                        }
-                    }
+                    ApplyLineColors(_tankerLine, TankerStartColor, TankerEndColor);
 
                     // 1. Calculate Flanker Path (Velociraptor adapts: Flanker if heavy threat, Swarm Rush down center if weak threat)
                     List<Vector3> flankerPath = ThreatAwarePathfinding.Instance.FindThreatAwarePath(spawnPos, basePos, DinoAISpeciesType.VelociraptorFlanker);
@@ -566,7 +594,13 @@ namespace LlamAcademy.Dinos.AI
 
         private void DrawLinePath(LineRenderer line, List<Vector3> path, float yOffset)
         {
-            if (line == null || path == null || path.Count == 0) return;
+            if (line == null) return;
+            if (path == null || path.Count == 0)
+            {
+                line.positionCount = 0;
+                line.enabled = false;
+                return;
+            }
 
             line.positionCount = path.Count;
             for (int i = 0; i < path.Count; i++)

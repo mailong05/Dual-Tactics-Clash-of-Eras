@@ -255,32 +255,35 @@ namespace LlamAcademy.Dinos.AI
             // 3. Loss Calculation
             // Value Loss = 0.5 * (V - R)^2
             float valueLoss = 0.5f * advantage * advantage;
-            // Policy Loss = -ln(prob_arch) * A - ln(prob_tact) * A
+            // Non-negative Cross-Entropy Loss for clear convergence tracking
             float eps = 1e-6f;
             float archProbClamped = Mathf.Clamp(archProbs[chosenArch], eps, 1f);
             float tactProbClamped = Mathf.Clamp(tactProbs[chosenTactic], eps, 1f);
-            float policyLoss = -Mathf.Log(archProbClamped) * advantage - Mathf.Log(tactProbClamped) * advantage;
+            float policyLoss = 0.5f * (-Mathf.Log(archProbClamped) - Mathf.Log(tactProbClamped));
 
             float totalLoss = policyLoss + 0.5f * valueLoss;
             LastLoss = totalLoss;
             LastReward = reward;
             TotalTrainSteps++;
 
+            // KL(Uniform || pi) smoothness coefficient prevents probability collapse to 100% / 0%
+            float klCoeff = 0.14f;
+
             // 4. Output Head Gradients
-            // dL/dz_arch = (prob - 1) * A for chosen, else (prob) * A
+            // dL/dz_arch = (prob - 1) * A + KL smoothness
             float[] dZ_arch = new float[ARCH_DIM];
             for (int j = 0; j < ARCH_DIM; j++)
             {
                 float target = (j == chosenArch) ? 1.0f : 0.0f;
-                dZ_arch[j] = (archProbs[j] - target) * advantage;
+                dZ_arch[j] = (archProbs[j] - target) * advantage + klCoeff * (archProbs[j] - 0.25f);
             }
 
-            // dL/dz_tact = (prob - 1) * A for chosen, else (prob) * A
+            // dL/dz_tact = (prob - 1) * A + KL smoothness
             float[] dZ_tact = new float[TACTIC_DIM];
             for (int j = 0; j < TACTIC_DIM; j++)
             {
                 float target = (j == chosenTactic) ? 1.0f : 0.0f;
-                dZ_tact[j] = (tactProbs[j] - target) * advantage;
+                dZ_tact[j] = (tactProbs[j] - target) * advantage + klCoeff * (tactProbs[j] - 0.25f);
             }
 
             // Value Head Gradient: dL/dz_val = (V - R) * V * (1 - V)
@@ -392,6 +395,23 @@ namespace LlamAcademy.Dinos.AI
                 for (int j = 0; j < ARCH_DIM; j++) sumSq += W3_arch[i][j] * W3_arch[i][j];
 
             return Mathf.Sqrt(sumSq);
+        }
+
+        /// <summary>
+        /// Probes loaded weights against an empty 0-wall base vector.
+        /// Rejects collapsed legacy weights that over-predict Siege Tankers on 0 obstacles.
+        /// </summary>
+        public bool IsSaneForZeroWalls()
+        {
+            float[] openBaseProbe = new float[INPUT_DIM];
+            openBaseProbe[0] = 0.35f; // Gold
+            openBaseProbe[1] = 1.00f; // Full base HP
+            openBaseProbe[2] = 0.30f; // Wave 3
+            openBaseProbe[11] = 0.50f; // Skill
+
+            Forward(openBaseProbe, out float[] archProbs, out _, out _);
+            // On an open base with 0 walls/towers, Velociraptor should lead and Ankylosaurus must not dominate (>35%)
+            return archProbs != null && archProbs.Length == ARCH_DIM && archProbs[0] >= 0.35f && archProbs[2] <= 0.35f;
         }
 
         // ==========================================

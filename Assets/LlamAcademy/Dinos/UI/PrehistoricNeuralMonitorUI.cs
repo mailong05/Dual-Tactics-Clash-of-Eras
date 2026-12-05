@@ -77,6 +77,7 @@ namespace LlamAcademy.Dinos.UI
         private void Update()
         {
             if (GUIUtility.keyboardControl != 0) return;
+            if (!PrehistoricDeveloperMode.IsDeveloperMode) return;
 
             // Toggle window via F1 key or backquote `
             if (Keyboard.current != null)
@@ -90,6 +91,11 @@ namespace LlamAcademy.Dinos.UI
 
         public void ToggleWindow()
         {
+            if (!PrehistoricDeveloperMode.IsDeveloperMode)
+            {
+                _IsOpen = false;
+                return;
+            }
             _IsOpen = !_IsOpen;
             if (_IsOpen)
             {
@@ -197,7 +203,7 @@ namespace LlamAcademy.Dinos.UI
 
         private void OnGUI()
         {
-            if (!_IsOpen) return;
+            if (!_IsOpen || !PrehistoricDeveloperMode.IsDeveloperMode) return;
             EnsureStyles();
             Mobile.MobileUIHelper.BeginScaling();
             try
@@ -304,7 +310,12 @@ namespace LlamAcademy.Dinos.UI
             else if (trainer != null && trainer.TrainingHistory.Count > 0)
             {
                 GUILayout.Space(4);
-                GUILayout.Label($"✅ <color=#55FF88><b>ĐÃ HỘI TỤ {trainer.TrainingHistory.Count} EPISODES:</b></color> Trọng số đã lưu vào <b>pretrained_tactics_weights.json</b>. Sẵn sàng báo cáo học thuật!", _labelStyle);
+                GUILayout.Label($"✅ <color=#55FF88><b>ĐÃ HỘI TỤ {trainer.TrainingHistory.Count} EPISODES:</b></color> Trọng số mới đã cập nhật & lưu vào <b>pretrained_tactics_weights.json</b>.", _labelStyle);
+            }
+            else if (director != null && director.TacticsNet != null)
+            {
+                GUILayout.Space(4);
+                GUILayout.Label($"🧠 <color=#88CCFF><b>PRE-TRAINED ĐANG HOẠT ĐỘNG ({director.TacticsNet.TotalTrainSteps} steps):</b></color> AI đã tải sẵn trọng số khi vào game. Bấm nút trên để chạy lại demo 500 Episodes trực tiếp.", _labelStyle);
             }
             GUILayout.EndVertical();
 
@@ -443,41 +454,74 @@ namespace LlamAcademy.Dinos.UI
             if (trainer != null && trainer.TrainingHistory.Count > 1)
             {
                 int count = trainer.TrainingHistory.Count;
-                float stepX = chartW / (count - 1);
+                int stride = Mathf.Max(1, count / 80);
+                int win = Mathf.Max(4, count / 35);
+
+                // Compute dynamic min/max using sliding-window averages so curves visibly show convergence
+                float[] smoothLoss = new float[count];
+                float[] smoothRew = new float[count];
+                float minLoss = float.MaxValue, maxLoss = float.MinValue;
+                float minReward = float.MaxValue, maxReward = float.MinValue;
+
+                for (int i = 0; i < count; i++)
+                {
+                    int start = Mathf.Max(0, i - win);
+                    int end = Mathf.Min(count - 1, i + win);
+                    float sumL = 0f, sumR = 0f;
+                    for (int k = start; k <= end; k++)
+                    {
+                        sumL += trainer.TrainingHistory[k].Loss;
+                        sumR += trainer.TrainingHistory[k].Reward;
+                    }
+                    int len = end - start + 1;
+                    smoothLoss[i] = sumL / len;
+                    smoothRew[i] = sumR / len;
+                    if (smoothLoss[i] < minLoss) minLoss = smoothLoss[i];
+                    if (smoothLoss[i] > maxLoss) maxLoss = smoothLoss[i];
+                    if (smoothRew[i] < minReward) minReward = smoothRew[i];
+                    if (smoothRew[i] > maxReward) maxReward = smoothRew[i];
+                }
+
+                float lossSpan = Mathf.Max(0.15f, maxLoss - minLoss);
+                float rewSpan = Mathf.Max(2.0f, maxReward - minReward);
 
                 // Draw Loss Curve (Red/Orange) & Reward Curve (Green/Cyan)
-                for (int i = 0; i < count - 1; i += Mathf.Max(1, count / 80))
+                for (int i = 0; i < count - 1; i += stride)
                 {
-                    var p1 = trainer.TrainingHistory[i];
-                    int nextIdx = Mathf.Min(i + Mathf.Max(1, count / 80), count - 1);
-                    var p2 = trainer.TrainingHistory[nextIdx];
+                    int nextIdx = Mathf.Min(i + stride, count - 1);
+                    float x1 = chartRect.x + (float)i / (count - 1) * chartW;
+                    float x2 = chartRect.x + (float)nextIdx / (count - 1) * chartW;
 
-                    float x1 = chartRect.x + (float)p1.Episode / count * chartW;
-                    float x2 = chartRect.x + (float)p2.Episode / count * chartW;
+                    float normL1 = Mathf.Clamp01((smoothLoss[i] - minLoss) / lossSpan);
+                    float normL2 = Mathf.Clamp01((smoothLoss[nextIdx] - minLoss) / lossSpan);
+                    float y1_loss = chartRect.y + chartH - normL1 * (chartH - 24f) - 6f;
+                    float y2_loss = chartRect.y + chartH - normL2 * (chartH - 24f) - 6f;
 
-                    // Normalize Loss [0, 4] -> [chartH - 4, 4]
-                    float y1_loss = chartRect.y + chartH - Mathf.Clamp01(p1.Loss / 3.5f) * (chartH - 8f) - 4f;
-                    float y2_loss = chartRect.y + chartH - Mathf.Clamp01(p2.Loss / 3.5f) * (chartH - 8f) - 4f;
+                    float normR1 = Mathf.Clamp01((smoothRew[i] - minReward) / rewSpan);
+                    float normR2 = Mathf.Clamp01((smoothRew[nextIdx] - minReward) / rewSpan);
+                    float y1_reward = chartRect.y + chartH - normR1 * (chartH - 24f) - 6f;
+                    float y2_reward = chartRect.y + chartH - normR2 * (chartH - 24f) - 6f;
 
-                    // Normalize Reward [-5, 25] -> [chartH - 4, 4]
-                    float normR1 = Mathf.Clamp01((p1.Reward + 5f) / 30f);
-                    float normR2 = Mathf.Clamp01((p2.Reward + 5f) / 30f);
-                    float y1_reward = chartRect.y + chartH - normR1 * (chartH - 8f) - 4f;
-                    float y2_reward = chartRect.y + chartH - normR2 * (chartH - 8f) - 4f;
-
-                    // Draw loss segment
+                    float segW = Mathf.Max(2f, x2 - x1);
                     GUI.color = new Color(1.0f, 0.35f, 0.25f, 0.95f);
-                    GUI.DrawTexture(new Rect(x1, y1_loss, Mathf.Max(2f, x2 - x1), 2f), _barFillTex);
+                    GUI.DrawTexture(new Rect(x1, y1_loss, segW, 2.5f), _barFillTex);
+                    GUI.DrawTexture(new Rect(x2 - 1f, Mathf.Min(y1_loss, y2_loss), 2f, Mathf.Max(2.5f, Mathf.Abs(y2_loss - y1_loss))), _barFillTex);
 
-                    // Draw reward segment
                     GUI.color = new Color(0.25f, 0.95f, 0.55f, 0.95f);
-                    GUI.DrawTexture(new Rect(x1, y1_reward, Mathf.Max(2f, x2 - x1), 2f), _barFillTex);
+                    GUI.DrawTexture(new Rect(x1, y1_reward, segW, 2.5f), _barFillTex);
+                    GUI.DrawTexture(new Rect(x2 - 1f, Mathf.Min(y1_reward, y2_reward), 2f, Mathf.Max(2.5f, Mathf.Abs(y2_reward - y1_reward))), _barFillTex);
                 }
+
+                GUI.color = Color.white;
+                GUI.Label(
+                    new Rect(chartRect.x + 8, chartRect.y + 3, chartW - 16, 20),
+                    $"<color=#FF6655>Loss: {smoothLoss[0]:F2} → {smoothLoss[count - 1]:F2}</color>   |   <color=#44FF99>Reward: {smoothRew[0]:F1} → {smoothRew[count - 1]:F1}</color>",
+                    _labelStyle);
             }
             else
             {
-                GUI.color = new Color(0.6f, 0.7f, 0.8f, 0.6f);
-                GUI.Label(new Rect(chartRect.x + 20, chartRect.y + 38, chartW, 20), "Bấm [Huấn Luyện Nhanh 500 Episodes] ở trên để vẽ biểu đồ Loss/Reward hội tụ", _labelStyle);
+                GUI.color = new Color(0.6f, 0.7f, 0.8f, 0.85f);
+                GUI.Label(new Rect(chartRect.x + 16, chartRect.y + 38, chartW - 32, 24), "Đang dùng trọng số Pre-trained. Bấm [Huấn Luyện Nhanh 500 Episodes] để vẽ biểu đồ hội tụ", _labelStyle);
             }
 
             GUI.color = oldBg;
@@ -493,64 +537,144 @@ namespace LlamAcademy.Dinos.UI
         private void DrawNeuralActivationGraph(float winWidth, PrehistoricTacticsNet net)
         {
             float graphW = Mathf.Min(630f, winWidth - 36f);
-            float graphH = 95f;
+            float graphH = 128f;
             Rect graphRect = GUILayoutUtility.GetRect(graphW, graphH);
 
             Color oldCol = GUI.color;
 
             // Background box
-            GUI.color = new Color(0.05f, 0.08f, 0.14f, 0.92f);
+            GUI.color = new Color(0.05f, 0.08f, 0.14f, 0.94f);
             GUI.DrawTexture(graphRect, _barFillTex);
 
-            float col0_X = graphRect.x + 25f;                  // Input (16)
-            float col1_X = graphRect.x + graphW * 0.33f;       // Hidden 1 (32)
+            float col0_X = graphRect.x + 28f;                  // Input (16)
+            float col1_X = graphRect.x + graphW * 0.34f;       // Hidden 1 (32)
             float col2_X = graphRect.x + graphW * 0.66f;       // Hidden 2 (16)
-            float col3_X = graphRect.x + graphW - 40f;         // Heads (4+4+1)
+            float col3_X = graphRect.x + graphW - 36f;         // Heads (4+4+1)
 
-            // Connectors (subtle background lines)
-            GUI.color = new Color(0.18f, 0.28f, 0.42f, 0.35f);
-            for (int i = 0; i < 4; i++)
-            {
-                float y = graphRect.y + 15f + i * 20f;
-                GUI.DrawTexture(new Rect(col0_X, y, col1_X - col0_X, 1f), _barFillTex);
-                GUI.DrawTexture(new Rect(col1_X, y, col2_X - col1_X, 1f), _barFillTex);
-                GUI.DrawTexture(new Rect(col2_X, y, col3_X - col2_X, 1f), _barFillTex);
-            }
+            float pulse = Time.realtimeSinceStartup * 1.8f;
 
-            // Layer 0: Input (16 nodes, compact)
-            for (int i = 0; i < 16; i++)
-            {
-                float ny = graphRect.y + 10f + (i * 4.8f);
-                float val = (net != null && net.LastInput != null && i < net.LastInput.Length) ? net.LastInput[i] : 0.5f;
-                GUI.color = Color.Lerp(new Color(0.1f, 0.2f, 0.4f), new Color(0.3f, 0.95f, 1f), val);
-                GUI.DrawTexture(new Rect(col0_X, ny, 6f, 4f), _nodeTex);
-            }
+            // Compute node coordinates
+            Vector2[] pos0 = new Vector2[16];
+            for (int i = 0; i < 16; i++) pos0[i] = new Vector2(col0_X, graphRect.y + 12f + i * 6.4f);
 
-            // Layer 1: Hidden 1 (32 nodes, 2 columns of 16)
+            Vector2[] pos1 = new Vector2[32];
             for (int i = 0; i < 32; i++)
             {
                 int c = i / 16;
                 int r = i % 16;
-                float nx = col1_X + (c * 10f);
-                float ny = graphRect.y + 10f + (r * 4.8f);
-                float val = (net != null && net.LastA1 != null && i < net.LastA1.Length) ? Mathf.Clamp01(net.LastA1[i]) : 0.3f;
-                GUI.color = Color.Lerp(new Color(0.12f, 0.15f, 0.35f), new Color(0.95f, 0.85f, 0.2f), val);
-                GUI.DrawTexture(new Rect(nx, ny, 6f, 4f), _nodeTex);
+                pos1[i] = new Vector2(col1_X + c * 14f, graphRect.y + 12f + r * 6.4f);
             }
 
-            // Layer 2: Hidden 2 (16 nodes)
+            Vector2[] pos2 = new Vector2[16];
+            for (int i = 0; i < 16; i++) pos2[i] = new Vector2(col2_X, graphRect.y + 12f + i * 6.4f);
+
+            Vector2[] pos3 = new Vector2[9];
+            for (int i = 0; i < 9; i++) pos3[i] = new Vector2(col3_X, graphRect.y + 14f + i * 11.2f);
+
+            int winningArch = 0;
+            float bestArchProb = -1f;
+            if (net != null && net.LastArchProbs != null)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    if (net.LastArchProbs[i] > bestArchProb)
+                    {
+                        bestArchProb = net.LastArchProbs[i];
+                        winningArch = i;
+                    }
+                }
+            }
+
+            // Helper lambda-free weighted synaptic connections using GUI.DrawTexture rotated/axis steps + signal pulses
+            void DrawSynapse(Vector2 a, Vector2 b, float strength, Color baseColor, float phaseOffset)
+            {
+                if (strength < 0.08f) return;
+                float alpha = Mathf.Clamp(strength * 0.65f, 0.08f, 0.78f);
+                GUI.color = new Color(baseColor.r, baseColor.g, baseColor.b, alpha);
+
+                Vector2 d = b - a;
+                int steps = Mathf.Clamp((int)(d.magnitude / 8f), 4, 24);
+                for (int s = 0; s < steps; s++)
+                {
+                    float t = (s + 0.5f) / steps;
+                    Vector2 p = Vector2.Lerp(a, b, t);
+                    GUI.DrawTexture(new Rect(p.x - 1f, p.y - 1f, 3.5f, 2f), _barFillTex);
+                }
+
+                // Animated forward-propagation pulse packet moving left -> right
+                if (strength > 0.25f)
+                {
+                    float tPulse = Mathf.Repeat(pulse + phaseOffset, 1.0f);
+                    Vector2 pp = Vector2.Lerp(a, b, tPulse);
+                    GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(strength) * 0.9f);
+                    GUI.DrawTexture(new Rect(pp.x - 2f, pp.y - 2f, 5f, 5f), _nodeTex);
+                }
+            }
+
+            // 1. Synapses: Input -> Hidden 1 (highlight strongest active input connections)
+            for (int i = 0; i < 16; i += 2)
+            {
+                float inVal = (net != null && net.LastInput != null && i < net.LastInput.Length) ? net.LastInput[i] : 0.2f;
+                for (int j = 0; j < 16; j += 4)
+                {
+                    float h1 = (net != null && net.LastA1 != null) ? Mathf.Clamp01(net.LastA1[j]) : 0.2f;
+                    float w = (net != null && net.W1 != null) ? Mathf.Clamp01(Mathf.Abs(net.W1[i][j])) : 0.3f;
+                    DrawSynapse(pos0[i], pos1[j], inVal * h1 * (0.4f + w), new Color(0.25f, 0.85f, 1.0f), i * 0.13f + j * 0.07f);
+                }
+            }
+
+            // 2. Synapses: Hidden 1 -> Hidden 2
+            for (int i = 0; i < 16; i += 3)
+            {
+                float h1 = (net != null && net.LastA1 != null) ? Mathf.Clamp01(net.LastA1[i]) : 0.2f;
+                for (int j = 0; j < 16; j += 3)
+                {
+                    float h2 = (net != null && net.LastA2 != null) ? Mathf.Clamp01(net.LastA2[j]) : 0.2f;
+                    DrawSynapse(pos1[i], pos2[j], h1 * h2 * 0.9f, new Color(0.95f, 0.80f, 0.25f), 0.33f + i * 0.09f);
+                }
+            }
+
+            // 3. Synapses: Hidden 2 -> Output Heads (emphasizing the chosen archetype head)
+            for (int i = 0; i < 16; i += 2)
+            {
+                float h2 = (net != null && net.LastA2 != null) ? Mathf.Clamp01(net.LastA2[i]) : 0.2f;
+                DrawSynapse(pos2[i], pos3[winningArch], Mathf.Max(0.35f, h2), new Color(0.35f, 1.0f, 0.65f), 0.66f + i * 0.06f);
+                DrawSynapse(pos2[i], pos3[8], h2 * 0.6f, new Color(1.0f, 0.45f, 0.70f), 0.75f + i * 0.05f);
+            }
+
+            // Draw Layer 0: Input (16 nodes)
+            int topFeatureIdx = 0;
+            float topFeatureVal = -1f;
             for (int i = 0; i < 16; i++)
             {
-                float ny = graphRect.y + 10f + (i * 4.8f);
-                float val = (net != null && net.LastA2 != null && i < net.LastA2.Length) ? Mathf.Clamp01(net.LastA2[i]) : 0.3f;
-                GUI.color = Color.Lerp(new Color(0.15f, 0.15f, 0.4f), new Color(0.2f, 1f, 0.6f), val);
-                GUI.DrawTexture(new Rect(col2_X, ny, 7f, 5f), _nodeTex);
+                float val = (net != null && net.LastInput != null && i < net.LastInput.Length) ? Mathf.Clamp01(net.LastInput[i]) : 0.2f;
+                if (i >= 3 && i <= 10 && val > topFeatureVal) { topFeatureVal = val; topFeatureIdx = i; }
+                float sz = Mathf.Lerp(6f, 9f, val);
+                GUI.color = Color.Lerp(new Color(0.15f, 0.25f, 0.45f), new Color(0.25f, 0.95f, 1f), val);
+                GUI.DrawTexture(new Rect(pos0[i].x - sz * 0.5f, pos0[i].y - sz * 0.5f, sz, sz), _nodeTex);
             }
 
-            // Layer 3: Output Heads (Archetype 4, Tactic 4, Value 1)
+            // Draw Layer 1: Hidden 1 (32 nodes)
+            for (int i = 0; i < 32; i++)
+            {
+                float val = (net != null && net.LastA1 != null && i < net.LastA1.Length) ? Mathf.Clamp01(net.LastA1[i]) : 0.2f;
+                float sz = Mathf.Lerp(5f, 8f, val);
+                GUI.color = Color.Lerp(new Color(0.18f, 0.20f, 0.40f), new Color(1.0f, 0.85f, 0.2f), val);
+                GUI.DrawTexture(new Rect(pos1[i].x - sz * 0.5f, pos1[i].y - sz * 0.5f, sz, sz), _nodeTex);
+            }
+
+            // Draw Layer 2: Hidden 2 (16 nodes)
+            for (int i = 0; i < 16; i++)
+            {
+                float val = (net != null && net.LastA2 != null && i < net.LastA2.Length) ? Mathf.Clamp01(net.LastA2[i]) : 0.2f;
+                float sz = Mathf.Lerp(6f, 9f, val);
+                GUI.color = Color.Lerp(new Color(0.18f, 0.25f, 0.45f), new Color(0.25f, 1f, 0.6f), val);
+                GUI.DrawTexture(new Rect(pos2[i].x - sz * 0.5f, pos2[i].y - sz * 0.5f, sz, sz), _nodeTex);
+            }
+
+            // Draw Layer 3: Output Heads (Archetype 4, Tactic 4, Value 1)
             for (int i = 0; i < 9; i++)
             {
-                float ny = graphRect.y + 10f + (i * 8.5f);
                 float prob = 0.25f;
                 if (net != null)
                 {
@@ -558,9 +682,19 @@ namespace LlamAcademy.Dinos.UI
                     else if (i < 8 && net.LastTactProbs != null) prob = net.LastTactProbs[i - 4];
                     else prob = net.LastValue;
                 }
-                GUI.color = Color.Lerp(new Color(0.2f, 0.2f, 0.2f), new Color(1.0f, 0.3f, 0.6f), prob);
-                GUI.DrawTexture(new Rect(col3_X, ny, 8f, 6f), _nodeTex);
+                bool isWinner = (i == winningArch);
+                float sz = isWinner ? 11f : Mathf.Lerp(6.5f, 9.5f, prob);
+                GUI.color = isWinner
+                    ? new Color(0.35f, 1.0f, 0.55f)
+                    : Color.Lerp(new Color(0.25f, 0.25f, 0.35f), new Color(1.0f, 0.35f, 0.65f), prob);
+                GUI.DrawTexture(new Rect(pos3[i].x - sz * 0.5f, pos3[i].y - sz * 0.5f, sz, sz), _nodeTex);
             }
+
+            GUI.color = new Color(0.75f, 0.92f, 1f, 0.92f);
+            string topFeatLabel = topFeatureVal > 0.05f ? GetInputFeatureShortName(topFeatureIdx) : "Trống";
+            GUI.Label(new Rect(graphRect.x + 8, graphRect.y + graphH - 18f, graphW - 16, 18),
+                $"<color=#55EEFF>Tín hiệu mạnh nhất: {topFeatLabel}</color>  ━━▶  <color=#55FF88>Đầu ra ưu tiên: {GetArchShortName(winningArch)} ({Mathf.Max(0f, bestArchProb) * 100f:F0}%)</color>",
+                _labelStyle);
 
             GUI.color = oldCol;
 
@@ -574,6 +708,34 @@ namespace LlamAcademy.Dinos.UI
             GUILayout.FlexibleSpace();
             GUILayout.Label("<b>Đầu Ra: 4+4+1 Heads</b>", _labelStyle, GUILayout.Width(130));
             GUILayout.EndHorizontal();
+        }
+
+        private static string GetInputFeatureShortName(int idx)
+        {
+            switch (idx)
+            {
+                case 3: return "Cung Thủ";
+                case 4: return "Tháp Nỏ";
+                case 5: return "Pháo Cối";
+                case 6: return "Tháp Sét";
+                case 7: return "Tháp Băng";
+                case 8: return "Cạm Bẫy";
+                case 9: return "Tường Rào";
+                case 10: return "Hỏa Lực DPS";
+                default: return "Trạng Thái Làng";
+            }
+        }
+
+        private static string GetArchShortName(int idx)
+        {
+            switch (idx)
+            {
+                case 0: return "Velociraptor";
+                case 1: return "Pterodactyl";
+                case 2: return "Ankylosaurus";
+                case 3: return "T-Rex Boss";
+                default: return "Mixed";
+            }
         }
 
         private void DrawAssaultDefenseUIDirector(float winWidth)

@@ -311,11 +311,12 @@ namespace LlamAcademy.Dinos.RoundManagement
                     }
                 }
 
-                // 4. Đảm bảo Cầu Gỗ (Bridge) và Sàn Gỗ (Plank) tuyệt đối là đường đi thông suốt, KHÔNG bị NavMeshObstacle cản trở
-                // CHÚ Ý QUAN TRỌNG: Tuyệt đối KHÔNG xóa nhầm hàng rào gỗ phòng thủ Plank_Defenses!
-                if (t != null && !n.Contains("defenses") && (n.IndexOf("bridge", StringComparison.OrdinalIgnoreCase) >= 0 || (n.IndexOf("plank", StringComparison.OrdinalIgnoreCase) >= 0 && n.IndexOf("defenses", StringComparison.OrdinalIgnoreCase) < 0)))
+                // 4. Đảm bảo mặt sàn phẳng (Smooth Floor, Walkway_Deck) thông suốt, KHÔNG xóa NavMeshObstacle của Cầu Gỗ (Bridge_Tribal/Ramp_Tribal) vì cầu là vật cản có thể phá hủy
+                if (t != null && !n.Contains("defenses") &&
+                    (n.IndexOf("floor", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     n.IndexOf("walkway", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     n.IndexOf("deck", StringComparison.OrdinalIgnoreCase) >= 0))
                 {
-                    // Bật hiển thị cầu
                     Renderer[] rends = t.GetComponentsInChildren<Renderer>(true);
                     foreach (var r in rends)
                     {
@@ -406,8 +407,8 @@ namespace LlamAcademy.Dinos.RoundManagement
                             c.enabled = true;
                     }
 
-                    // Xóa NavMeshObstacle trên mặt sàn/cầu nếu có để không cản trở đường đi của khủng long hoặc người chơi
-                    if (n.Contains("Floor") || n.Contains("Deck") || n.Contains("Bridge") || n.Contains("Ramp"))
+                    // Chỉ xóa NavMeshObstacle trên mặt sàn phẳng để không đè NavMesh; giữ nguyên NavMeshObstacle của Bridge_Tribal / Ramp_Tribal
+                    if (n.Contains("Floor") || n.Contains("Deck") || n.Contains("Walkway"))
                     {
                         foreach (var obs in t.GetComponentsInChildren<UnityEngine.AI.NavMeshObstacle>(true))
                         {
@@ -789,6 +790,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 if (isFloor)
                 {
                     t.gameObject.SetActive(true);
+                    Unit.SmoothFloorMeshBackup.RestoreIfPresent(t.gameObject);
                     Transform[] floorChildren = t.GetComponentsInChildren<Transform>(true);
                     foreach (var c in floorChildren) if (c != null) c.gameObject.SetActive(true);
                     Renderer[] rends = t.GetComponentsInChildren<Renderer>(true);
@@ -1380,6 +1382,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 if (fn.Contains("Smooth Floor") || fn.Contains("Walkway_Deck") || fn.Contains("Collider_Walkway_Deck"))
                 {
                     fl.gameObject.SetActive(true);
+                    Unit.SmoothFloorMeshBackup.RestoreIfPresent(fl.gameObject);
                     foreach (var r in fl.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = true;
                     foreach (var c in fl.GetComponentsInChildren<Collider>(true)) if (c != null) c.enabled = true;
                     // Đảm bảo sàn không bao giờ có NavMeshObstacle
@@ -1397,7 +1400,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 if (t == null) continue;
                 string n = t.gameObject.name;
 
-                // Chỉ xử lý các cầu sông (Bridge_Tribal, Ramp_Tribal) để khủng long băng qua sông thông suốt:
+                // Chỉ xử lý các cầu gỗ / dốc gỗ (Bridge_Tribal, Ramp_Tribal) như vật cản phòng thủ có thể phá hủy
                 bool isRiverBridge = n.StartsWith("Bridge_Tribal", StringComparison.OrdinalIgnoreCase) ||
                                      n.StartsWith("Ramp_Tribal", StringComparison.OrdinalIgnoreCase);
 
@@ -1409,17 +1412,60 @@ namespace LlamAcademy.Dinos.RoundManagement
                 Collider[] cols = t.GetComponentsInChildren<Collider>(true);
                 foreach (var c in cols) if (c != null) c.enabled = true;
 
-                // Triệt tiêu NavMeshObstacle trên cầu sông bắc qua nước để khủng long bước lên mặt cầu
+                // Tính vùng bao thực tế của cầu trong không gian local để khắc NavMeshObstacle chuẩn xác (kể cả khi pivot lệch Y = -3.35)
+                Bounds localBounds = new Bounds(Vector3.zero, new Vector3(4.5f, 3.0f, 3.0f));
+                bool hasLocalBounds = false;
+                Matrix4x4 worldToLocal = t.worldToLocalMatrix;
+                foreach (var r in rends)
+                {
+                    if (r == null) continue;
+                    Bounds wb = r.bounds;
+                    if (wb.size.sqrMagnitude < 0.001f) continue;
+                    Vector3 lc = worldToLocal.MultiplyPoint3x4(wb.center);
+                    Vector3 we = wb.extents;
+                    Vector3 le = new Vector3(
+                        Mathf.Abs(worldToLocal.m00) * we.x + Mathf.Abs(worldToLocal.m01) * we.y + Mathf.Abs(worldToLocal.m02) * we.z,
+                        Mathf.Abs(worldToLocal.m10) * we.x + Mathf.Abs(worldToLocal.m11) * we.y + Mathf.Abs(worldToLocal.m12) * we.z,
+                        Mathf.Abs(worldToLocal.m20) * we.x + Mathf.Abs(worldToLocal.m21) * we.y + Mathf.Abs(worldToLocal.m22) * we.z);
+                    Bounds lb = new Bounds(lc, le * 2f);
+                    if (!hasLocalBounds) { localBounds = lb; hasLocalBounds = true; }
+                    else localBounds.Encapsulate(lb);
+                }
+
+                // Gắn BoxCollider dự phòng nếu cầu chưa có collider bật để khủng long đo khoảng cách tiếp cận chính xác
+                bool hasEnabledCollider = false;
+                foreach (var c in cols) { if (c != null && c.enabled && !c.isTrigger) { hasEnabledCollider = true; break; } }
+                if (!hasEnabledCollider)
+                {
+                    if (!t.TryGetComponent(out BoxCollider bc)) bc = t.gameObject.AddComponent<BoxCollider>();
+                    bc.center = localBounds.center;
+                    bc.size = new Vector3(Mathf.Max(1.5f, localBounds.size.x), Mathf.Max(2.2f, localBounds.size.y), Mathf.Max(1.5f, localBounds.size.z));
+                    bc.enabled = true;
+                }
+
+                // Xóa các NavMeshObstacle cũ ở node con (nếu có) và gắn 1 NavMeshObstacle carving chuẩn ở root cầu gỗ
                 NavMeshObstacle[] allObs = t.GetComponentsInChildren<NavMeshObstacle>(true);
+                NavMeshObstacle bridgeObs = t.GetComponent<NavMeshObstacle>();
                 foreach (var obs in allObs)
                 {
-                    if (obs != null)
+                    if (obs != null && obs != bridgeObs)
                     {
                         obs.enabled = false;
                         obs.carving = false;
                         Destroy(obs);
                     }
                 }
+                if (bridgeObs == null) bridgeObs = t.gameObject.AddComponent<NavMeshObstacle>();
+                bridgeObs.shape = NavMeshObstacleShape.Box;
+                // Mở rộng nhẹ theo chiều dọc xuống mặt đất để chắc chắn đục lỗ được trên NavMesh phẳng bên dưới
+                bridgeObs.center = new Vector3(localBounds.center.x, localBounds.center.y - 0.35f, localBounds.center.z);
+                bridgeObs.size = new Vector3(
+                    Mathf.Max(1.5f, localBounds.size.x * 0.94f),
+                    Mathf.Max(3.2f, localBounds.size.y + 1.5f),
+                    Mathf.Max(1.5f, localBounds.size.z * 0.94f));
+                bridgeObs.carving = true;
+                bridgeObs.carveOnlyStationary = false;
+                bridgeObs.enabled = true;
 
                 // Cấu hình Wall và Máu cao cho cầu gỗ (3500 HP)
                 int bridgeHp = 3500;
@@ -1445,6 +1491,15 @@ namespace LlamAcademy.Dinos.RoundManagement
                         hb.SetProgress(1.0f);
                     }
                 }
+            }
+
+            if (NavMeshManager.Instance != null)
+            {
+                NavMeshManager.Instance.NavMeshUpdatedByObstacles();
+            }
+            if (AI.ThreatAwarePathfinding.HasInstance)
+            {
+                AI.ThreatAwarePathfinding.Instance.RecalculateThreatField();
             }
         }
 
@@ -1923,11 +1978,9 @@ namespace LlamAcademy.Dinos.RoundManagement
         private IEnumerator TacticalCountdownRoutine(int waveIndex)
         {
             _TacticalCountdownRemaining = 5f;
-            string stratDesc = AI.ThreatAwarePathfinding.Instance != null 
-                ? AI.ThreatAwarePathfinding.Instance.StrategyDescription 
-                : "Phân tích bố phòng";
-
-            ShowAnnouncement($"🧠 <color=#00E5FF>AI DIRECTOR: {stratDesc}</color>", 5.0f);
+            // Xóa thông báo cũ để DrawTacticalCountdownOverlay hiển thị duy nhất 1 bảng đếm ngược rõ ràng, không bị chồng chữ
+            ScreenAnnouncement = "";
+            AnnouncementTimer = 0f;
 
             int lastAnnouncedSecond = 6;
             while (_TacticalCountdownRemaining > 0f)
@@ -2138,71 +2191,71 @@ namespace LlamAcademy.Dinos.RoundManagement
             switch (waveIndex)
             {
                 case 1:
-                    // Wave 1: 13 Velociraptors (+3 con)
-                    AddMultiple(queue, RaptorPrefab, 13);
+                    // Wave 1: 8 Velociraptors (giảm 40% từ 13)
+                    AddMultiple(queue, RaptorPrefab, 8);
                     break;
                 case 2:
-                    // Wave 2: 12 Raptors + 5 Pterodactyls (Tổng: 17 con, +3 con)
-                    AddMultiple(queue, RaptorPrefab, 12);
-                    AddMultiple(queue, PterodactylPrefab, 5);
+                    // Wave 2: 7 Raptors + 3 Pterodactyls (Tổng: 10 con)
+                    AddMultiple(queue, RaptorPrefab, 7);
+                    AddMultiple(queue, PterodactylPrefab, 3);
                     break;
                 case 3:
-                    // Wave 3: 13 Raptors + 6 Pterodactyls + 4 Ankylosaurus (Tổng: 23 con, +3 con)
+                    // Wave 3: 8 Raptors + 4 Pterodactyls + 2 Ankylosaurus (Tổng: 14 con)
+                    AddMultiple(queue, RaptorPrefab, 8);
+                    AddMultiple(queue, PterodactylPrefab, 4);
+                    AddMultiple(queue, AnkylosaurusPrefab, 2);
+                    break;
+                case 4:
+                    // Wave 4: 9 Raptors + 4 Pterodactyls + 3 Ankylosaurus (Tổng: 16 con)
+                    AddMultiple(queue, RaptorPrefab, 9);
+                    AddMultiple(queue, PterodactylPrefab, 4);
+                    AddMultiple(queue, AnkylosaurusPrefab, 3);
+                    break;
+                case 5:
+                    // Wave 5: 10 Raptors + 5 Pterodactyls + 4 Ankylosaurus (Tổng: 19 con)
+                    AddMultiple(queue, RaptorPrefab, 10);
+                    AddMultiple(queue, PterodactylPrefab, 5);
+                    AddMultiple(queue, AnkylosaurusPrefab, 4);
+                    break;
+                case 6:
+                    // Wave 6: 12 Raptors + 5 Pterodactyls + 4 Ankylosaurus (Tổng: 21 con)
+                    AddMultiple(queue, RaptorPrefab, 12);
+                    AddMultiple(queue, PterodactylPrefab, 5);
+                    AddMultiple(queue, AnkylosaurusPrefab, 4);
+                    break;
+                case 7:
+                    // Wave 7: 13 Raptors + 6 Pterodactyls + 4 Ankylosaurus (Tổng: 23 con)
                     AddMultiple(queue, RaptorPrefab, 13);
                     AddMultiple(queue, PterodactylPrefab, 6);
                     AddMultiple(queue, AnkylosaurusPrefab, 4);
                     break;
-                case 4:
-                    // Wave 4: 15 Raptors + 7 Pterodactyls + 5 Ankylosaurus (Tổng: 27 con, +3 con)
-                    AddMultiple(queue, RaptorPrefab, 15);
+                case 8:
+                    // Wave 8: 13 Raptors + 7 Pterodactyls + 5 Ankylosaurus + 1 BẠO CHÚA T-REX! (Tổng: 26 con)
+                    AddMultiple(queue, RaptorPrefab, 13);
                     AddMultiple(queue, PterodactylPrefab, 7);
                     AddMultiple(queue, AnkylosaurusPrefab, 5);
-                    break;
-                case 5:
-                    // Wave 5: 17 Raptors + 8 Pterodactyls + 6 Ankylosaurus (Tổng: 31 con, +3 con)
-                    AddMultiple(queue, RaptorPrefab, 17);
-                    AddMultiple(queue, PterodactylPrefab, 8);
-                    AddMultiple(queue, AnkylosaurusPrefab, 6);
-                    break;
-                case 6:
-                    // Wave 6: 19 Raptors + 9 Pterodactyls + 7 Ankylosaurus (Tổng: 35 con, +3 con)
-                    AddMultiple(queue, RaptorPrefab, 19);
-                    AddMultiple(queue, PterodactylPrefab, 9);
-                    AddMultiple(queue, AnkylosaurusPrefab, 7);
-                    break;
-                case 7:
-                    // Wave 7: 21 Raptors + 10 Pterodactyls + 8 Ankylosaurus (Tổng: 39 con, +3 con)
-                    AddMultiple(queue, RaptorPrefab, 21);
-                    AddMultiple(queue, PterodactylPrefab, 10);
-                    AddMultiple(queue, AnkylosaurusPrefab, 8);
-                    break;
-                case 8:
-                    // Wave 8: 22 Raptors + 11 Pterodactyls + 9 Ankylosaurus + 1 BẠO CHÚA T-REX! (Tổng: 43 con)
-                    AddMultiple(queue, RaptorPrefab, 22);
-                    AddMultiple(queue, PterodactylPrefab, 11);
-                    AddMultiple(queue, AnkylosaurusPrefab, 9);
                     if (TRexBossPrefab != null) queue.Add(TRexBossPrefab);
                     break;
                 case 9:
-                    // Wave 9: 24 Raptors + 12 Pterodactyls + 10 Ankylosaurus + 1 BẠO CHÚA T-REX! (Tổng: 47 con)
-                    AddMultiple(queue, RaptorPrefab, 24);
-                    AddMultiple(queue, PterodactylPrefab, 12);
-                    AddMultiple(queue, AnkylosaurusPrefab, 10);
+                    // Wave 9: 14 Raptors + 7 Pterodactyls + 6 Ankylosaurus + 1 BẠO CHÚA T-REX! (Tổng: 28 con)
+                    AddMultiple(queue, RaptorPrefab, 14);
+                    AddMultiple(queue, PterodactylPrefab, 7);
+                    AddMultiple(queue, AnkylosaurusPrefab, 6);
                     if (TRexBossPrefab != null) queue.Add(TRexBossPrefab);
                     break;
                 case 10:
                 default:
-                    // Wave 10: ĐẠI CHIẾN TỐI HẬU - 2 CON BẠO CHÚA T-REX CÙNG XUẤT TRẬN! (Tổng: 37 con)
-                    AddMultiple(queue, RaptorPrefab, 12);
-                    AddMultiple(queue, PterodactylPrefab, 6);
-                    AddMultiple(queue, AnkylosaurusPrefab, 5);
+                    // Wave 10: ĐẠI CHIẾN TỐI HẬU - 2 CON BẠO CHÚA T-REX CÙNG XUẤT TRẬN! (Tổng: 22 con)
+                    AddMultiple(queue, RaptorPrefab, 7);
+                    AddMultiple(queue, PterodactylPrefab, 3);
+                    AddMultiple(queue, AnkylosaurusPrefab, 3);
                     if (TRexBossPrefab != null)
                     {
                         queue.Add(TRexBossPrefab); // T-Rex Boss 1
                         queue.Add(TRexBossPrefab); // T-Rex Boss 2
                     }
-                    AddMultiple(queue, RaptorPrefab, 8);
-                    AddMultiple(queue, PterodactylPrefab, 4);
+                    AddMultiple(queue, RaptorPrefab, 5);
+                    AddMultiple(queue, PterodactylPrefab, 2);
                     break;
             }
 
@@ -2237,19 +2290,19 @@ namespace LlamAcademy.Dinos.RoundManagement
             Debug.Log($"<color=#00FFAA><b>[AI Director Deep Learning]</b></color> Đợt {waveIndex} | Tường: {pred.WallCount} | {rationale}");
             ShowAnnouncement($"<b><color=#00FFAA>[AI TÁC CHIẾN]</color></b> ĐỢT {waveIndex}:\n{rationale}", 4.5f);
 
-            // 2. Tính quy mô đợt theo Dynamic Difficulty Adjustment (DDA)
+            // 2. Tính quy mô đợt theo Dynamic Difficulty Adjustment (DDA) - đã giảm 40% tổng số lượng khủng long
             int totalMonsters = pred.RecommendedWaveSize;
-            int minTotal = 13 + (waveIndex - 1) * 3;
+            int minTotal = Mathf.Max(8, Mathf.RoundToInt((13 + (waveIndex - 1) * 3) * 0.6f));
             totalMonsters = Mathf.Max(totalMonsters, minTotal);
 
             // Boss T-Rex xuất hiện ở màn 8, 9 (1 con) và màn 10 (2 con)
             int bossCount = (waveIndex == 8 || waveIndex == 9) ? 1 : (waveIndex >= 10 ? 2 : 0);
-            int normalCount = Mathf.Max(6, totalMonsters - bossCount);
+            int normalCount = Mathf.Max(4, totalMonsters - bossCount);
 
             // 3. Phân bổ xác suất Softmax từng loài khủng long
-            float runnerProb = pred.ArchetypeDistribution != null && pred.ArchetypeDistribution.Length > 0 ? pred.ArchetypeDistribution[0] : 0.50f;
-            float flyerProb = pred.ArchetypeDistribution != null && pred.ArchetypeDistribution.Length > 1 ? pred.ArchetypeDistribution[1] : 0.25f;
-            float tankProb = pred.ArchetypeDistribution != null && pred.ArchetypeDistribution.Length > 2 ? pred.ArchetypeDistribution[2] : 0.25f;
+            float runnerProb = pred.ArchetypeDistribution != null && pred.ArchetypeDistribution.Length > 0 ? pred.ArchetypeDistribution[0] : 0.65f;
+            float flyerProb = pred.ArchetypeDistribution != null && pred.ArchetypeDistribution.Length > 1 ? pred.ArchetypeDistribution[1] : 0.20f;
+            float tankProb = pred.ArchetypeDistribution != null && pred.ArchetypeDistribution.Length > 2 ? pred.ArchetypeDistribution[2] : 0.15f;
 
             int raptorCount;
             int pteroCount;
@@ -2258,7 +2311,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             if (pred.WallCount == 0)
             {
                 // CĂN CỨ MỞ (0 TƯỜNG):
-                // Tập trung bầy Velociraptor chạy thẳng
+                // Tối ưu bầy Velociraptor tốc độ cao + né đòn chạy thẳng vào làng (tránh spam Thiết Giáp không cần thiết)
                 if (waveIndex == 1)
                 {
                     raptorCount = normalCount;
@@ -2267,18 +2320,18 @@ namespace LlamAcademy.Dinos.RoundManagement
                 }
                 else if (waveIndex == 2)
                 {
-                    pteroCount = Mathf.RoundToInt(normalCount * Mathf.Min(flyerProb, 0.25f));
+                    pteroCount = Mathf.RoundToInt(normalCount * Mathf.Clamp(flyerProb, 0.1f, 0.25f));
                     ankylCount = 0;
-                    raptorCount = normalCount - pteroCount;
+                    raptorCount = Mathf.Max(3, normalCount - pteroCount);
                 }
                 else
                 {
                     float sum = runnerProb + flyerProb + tankProb;
                     if (sum > 0f) { runnerProb /= sum; flyerProb /= sum; tankProb /= sum; }
-                    pteroCount = Mathf.RoundToInt(normalCount * flyerProb);
-                    ankylCount = Mathf.RoundToInt(normalCount * tankProb);
-                    raptorCount = normalCount - (pteroCount + ankylCount);
-                    if (raptorCount < 4) raptorCount = 4;
+                    float cappedTank = Mathf.Min(tankProb, 0.15f);
+                    pteroCount = Mathf.RoundToInt(normalCount * Mathf.Clamp(flyerProb, 0.15f, 0.30f));
+                    ankylCount = Mathf.RoundToInt(normalCount * cappedTank);
+                    raptorCount = Mathf.Max(3, normalCount - (pteroCount + ankylCount));
                 }
             }
             else
@@ -2288,9 +2341,9 @@ namespace LlamAcademy.Dinos.RoundManagement
                 // Tăng quái bay (vượt tường) và thiết giáp (phá tường), giảm runner
                 float sum = runnerProb + flyerProb + tankProb;
                 if (sum > 0f) { runnerProb /= sum; flyerProb /= sum; tankProb /= sum; }
-                pteroCount = Mathf.Max(2, Mathf.RoundToInt(normalCount * flyerProb));
+                pteroCount = Mathf.Max(1, Mathf.RoundToInt(normalCount * flyerProb));
                 ankylCount = Mathf.Max(1, Mathf.RoundToInt(normalCount * tankProb));
-                raptorCount = Mathf.Max(3, normalCount - (pteroCount + ankylCount));
+                raptorCount = Mathf.Max(2, normalCount - (pteroCount + ankylCount));
             }
 
             // Đảm bảo tổng số lượng bù đắp nếu làm tròn bị thiếu
@@ -2730,17 +2783,17 @@ namespace LlamAcademy.Dinos.RoundManagement
         {
             switch (wave)
             {
-                case 1: return 13;
-                case 2: return 17;
-                case 3: return 23;
-                case 4: return 27;
-                case 5: return 31;
-                case 6: return 35;
-                case 7: return 39;
-                case 8: return 43; // có 1 Bạo Chúa T-Rex
-                case 9: return 47; // có 1 Bạo Chúa T-Rex
-                case 10: return 37; // ĐẠI CHIẾN: có 2 Bạo Chúa T-Rex
-                default: return Mathf.Clamp(10 + wave * 4, 13, 55);
+                case 1: return 8;
+                case 2: return 10;
+                case 3: return 14;
+                case 4: return 16;
+                case 5: return 19;
+                case 6: return 21;
+                case 7: return 23;
+                case 8: return 26; // có 1 Bạo Chúa T-Rex
+                case 9: return 28; // có 1 Bạo Chúa T-Rex
+                case 10: return 22; // ĐẠI CHIẾN: có 2 Bạo Chúa T-Rex
+                default: return Mathf.Max(8, Mathf.RoundToInt((10 + wave * 4) * 0.6f));
             }
         }
 
@@ -4058,7 +4111,8 @@ namespace LlamAcademy.Dinos.RoundManagement
             else if (_CurrentPhase == PrehistoricWavePhase.TacticalCountdown)
             {
                 int sec = Mathf.Max(1, Mathf.CeilToInt(_TacticalCountdownRemaining));
-                GUILayout.Label($"<color=#FFD700>⏳ Xuất trận sau: <b>{sec}s</b> (AI đang thiết lập chiến thuật)</color>");
+                string suffix = AI.PrehistoricDeveloperMode.IsDeveloperMode ? " (AI đang thiết lập chiến thuật)" : "";
+                GUILayout.Label($"<color=#FFD700>⏳ Xuất trận sau: <b>{sec}s</b>{suffix}</color>");
             }
             else
             {
@@ -4098,14 +4152,14 @@ namespace LlamAcademy.Dinos.RoundManagement
             }
             else if (_CurrentPhase == PrehistoricWavePhase.TacticalCountdown)
             {
-                float boxHeight = 54f;
+                float boxHeight = 46f;
                 Rect cdRect = new Rect(x, currentY, dockWidth, boxHeight);
                 Mobile.MobileUIHelper.RegisterUIRect(cdRect);
 
                 int sec = Mathf.Max(1, Mathf.CeilToInt(_TacticalCountdownRemaining));
                 GUI.backgroundColor = new Color(0.95f, 0.65f, 0.1f, 0.95f);
-                string strat = AI.ThreatAwarePathfinding.Instance != null ? AI.ThreatAwarePathfinding.Instance.StrategyDescription : "Phân tích đội hình";
-                GUI.Box(cdRect, $"<b><size=13><color=white>⏳ XUẤT TRẬN: {sec}s\n<size=10><color=#FFF8DC>{strat}</color></size></color></size></b>");
+                string subText = AI.PrehistoricDeveloperMode.IsDeveloperMode ? "AI đang khóa chiến thuật" : "Chuẩn bị nghênh chiến";
+                GUI.Box(cdRect, $"<b><size=12><color=white>⏳ XUẤT TRẬN: {sec}s\n<size=10><color=#FFF8DC>{subText}</color></size></color></size></b>");
                 GUI.backgroundColor = Color.white;
                 currentY += boxHeight + 6f;
             }
@@ -4121,34 +4175,37 @@ namespace LlamAcademy.Dinos.RoundManagement
                 currentY += boxHeight + 6f;
             }
 
-            // 2. Nút Bật/Tắt AI Director (Explainable AI Monitor)
+            // 2. Các nút Explainable AI [F1] & Heatmap [H] chỉ hiện ở Chế độ Giảng viên / Developer
             float btnH = 28f;
-            Rect aiRect = new Rect(x, currentY, dockWidth, btnH);
-            Mobile.MobileUIHelper.RegisterUIRect(aiRect);
-
-            bool isAiOpen = UI.PrehistoricNeuralMonitorUI.Instance != null && UI.PrehistoricNeuralMonitorUI.Instance.IsOpen;
-            GUI.backgroundColor = isAiOpen ? new Color(0.2f, 0.9f, 0.6f, 0.95f) : new Color(0.12f, 0.28f, 0.36f, 0.88f);
-
-            string aiLabel = isAiOpen ? "<b>🧠 AI Monitor: [BẬT]</b>" : "<b>🧠 AI Director [F1]</b>";
-            if (GUI.Button(aiRect, aiLabel))
+            if (AI.PrehistoricDeveloperMode.IsDeveloperMode)
             {
-                UI.PrehistoricNeuralMonitorUI.Instance?.ToggleWindow();
+                Rect aiRect = new Rect(x, currentY, dockWidth, btnH);
+                Mobile.MobileUIHelper.RegisterUIRect(aiRect);
+
+                bool isAiOpen = UI.PrehistoricNeuralMonitorUI.Instance != null && UI.PrehistoricNeuralMonitorUI.Instance.IsOpen;
+                GUI.backgroundColor = isAiOpen ? new Color(0.2f, 0.9f, 0.6f, 0.95f) : new Color(0.12f, 0.28f, 0.36f, 0.88f);
+
+                string aiLabel = isAiOpen ? "<b>🧠 AI Monitor: [BẬT]</b>" : "<b>🧠 AI Director [F1]</b>";
+                if (GUI.Button(aiRect, aiLabel))
+                {
+                    UI.PrehistoricNeuralMonitorUI.Instance?.ToggleWindow();
+                }
+                currentY += btnH + 6f;
+
+                // 2.5 Nút Bật/Tắt Bản Đồ Đe Dọa (Threat Heatmap A*)
+                Rect heatmapRect = new Rect(x, currentY, dockWidth, btnH);
+                Mobile.MobileUIHelper.RegisterUIRect(heatmapRect);
+
+                bool isHeatmapOpen = AI.ThreatHeatmapVisualizer.Instance != null && AI.ThreatHeatmapVisualizer.Instance.IsHeatmapVisible;
+                GUI.backgroundColor = isHeatmapOpen ? new Color(0.1f, 0.95f, 0.5f, 0.95f) : new Color(0.15f, 0.35f, 0.55f, 0.88f);
+
+                string heatmapLabel = isHeatmapOpen ? "<b>🗺️ HEATMAP [H]: BẬT</b>" : "<b>🗺️ HEATMAP [H]</b>";
+                if (GUI.Button(heatmapRect, heatmapLabel))
+                {
+                    AI.ThreatHeatmapVisualizer.Instance?.ToggleHeatmap();
+                }
+                currentY += btnH + 6f;
             }
-            currentY += btnH + 6f;
-
-            // 2.5 Nút Bật/Tắt Bản Đồ Đe Dọa (Threat Heatmap A*)
-            Rect heatmapRect = new Rect(x, currentY, dockWidth, btnH);
-            Mobile.MobileUIHelper.RegisterUIRect(heatmapRect);
-
-            bool isHeatmapOpen = AI.ThreatHeatmapVisualizer.Instance != null && AI.ThreatHeatmapVisualizer.Instance.IsHeatmapVisible;
-            GUI.backgroundColor = isHeatmapOpen ? new Color(0.1f, 0.95f, 0.5f, 0.95f) : new Color(0.15f, 0.35f, 0.55f, 0.88f);
-
-            string heatmapLabel = isHeatmapOpen ? "<b>🗺️ HEATMAP [H]: BẬT</b>" : "<b>🗺️ HEATMAP [H]</b>";
-            if (GUI.Button(heatmapRect, heatmapLabel))
-            {
-                AI.ThreatHeatmapVisualizer.Instance?.ToggleHeatmap();
-            }
-            currentY += btnH + 6f;
 
             // 3. Nút Chuyển Đổi Chế Độ AR Tabletop
             Rect arRect = new Rect(x, currentY, dockWidth, btnH);
@@ -4201,12 +4258,14 @@ namespace LlamAcademy.Dinos.RoundManagement
         private void DrawScreenAnnouncement()
         {
             if (string.IsNullOrEmpty(ScreenAnnouncement)) return;
+            // Không vẽ banner phụ đè lên bảng đếm ngược chiến thuật (đã hiển thị đầy đủ AI Director)
+            if (_CurrentPhase == PrehistoricWavePhase.TacticalCountdown && !IsAssaultMode) return;
 
             bool isAssault = IsAssaultMode;
             float baseTopY = Mobile.MobileUIHelper.GetSafeAnnouncementTopY(isAssault ? 136f : 168f);
-            Mobile.MobileUIHelper.ComputeResponsiveBannerBounds(isAssault, baseTopY, 680f, out float x, out float y, out float w);
+            Mobile.MobileUIHelper.ComputeResponsiveBannerBounds(isAssault, baseTopY, 660f, out float x, out float y, out float w);
 
-            int fontSz = Mathf.Clamp(Mathf.RoundToInt(15f * Mobile.MobileUIHelper.AspectScale), 12, 16);
+            int fontSz = Mathf.Clamp(Mathf.RoundToInt(13.5f * Mobile.MobileUIHelper.AspectScale), 11, 15);
             GUIStyle style = new GUIStyle(GUI.skin.label)
             {
                 alignment = TextAnchor.MiddleCenter,
@@ -4221,7 +4280,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             float padY = 10f;
             float contentW = Mathf.Max(140f, w - padX * 2f);
             float textH = style.CalcHeight(new GUIContent(ScreenAnnouncement), contentW);
-            float h = Mathf.Max(46f, textH + padY * 2f);
+            float h = Mathf.Max(44f, textH + padY * 2f);
 
             Rect rect = new Rect(x, y, w, h);
             Mobile.MobileUIHelper.RegisterUIRect(rect);
@@ -4237,7 +4296,7 @@ namespace LlamAcademy.Dinos.RoundManagement
         {
             int sec = Mathf.Max(1, Mathf.CeilToInt(_TacticalCountdownRemaining));
             float baseTopY = Mobile.MobileUIHelper.GetSafeAnnouncementTopY(168f);
-            Mobile.MobileUIHelper.ComputeResponsiveBannerBounds(false, baseTopY, 820f, out float bannerX, out float bannerY, out float bannerW);
+            Mobile.MobileUIHelper.ComputeResponsiveBannerBounds(false, baseTopY, 740f, out float bannerX, out float bannerY, out float bannerW);
 
             float padX = 16f;
             float contentW = Mathf.Max(180f, bannerW - padX * 2f);
@@ -4245,30 +4304,35 @@ namespace LlamAcademy.Dinos.RoundManagement
 
             GUIStyle headerStyle = GetCenterHeaderStyle();
             headerStyle.wordWrap = true;
-            headerStyle.fontSize = Mathf.Clamp(Mathf.RoundToInt(20f * aScale), 14, 22);
+            headerStyle.fontSize = Mathf.Clamp(Mathf.RoundToInt(16f * aScale), 12, 18);
 
             GUIStyle stratStyle = new GUIStyle(headerStyle)
             {
-                fontSize = Mathf.Clamp(Mathf.RoundToInt(15f * aScale), 12, 16)
+                fontSize = Mathf.Clamp(Mathf.RoundToInt(12.5f * aScale), 10, 14)
             };
 
             GUIStyle subStyle = new GUIStyle(headerStyle)
             {
-                fontSize = Mathf.Clamp(Mathf.RoundToInt(13f * aScale), 10, 14)
+                fontSize = Mathf.Clamp(Mathf.RoundToInt(11f * aScale), 9, 12)
             };
 
             string strat = AI.ThreatAwarePathfinding.Instance != null
                 ? AI.ThreatAwarePathfinding.Instance.StrategyDescription
                 : "Phân tích ma trận bố phòng";
 
+            bool isDev = AI.PrehistoricDeveloperMode.IsDeveloperMode;
             string line1 = $"<b><color=#FFD700>⏳ CHIẾN ĐẤU BẮT ĐẦU SAU {sec} GIÂY ĐẾM NGƯỢC ⏳</color></b>";
-            string line2 = $"<color=#00FFFF>🧠 AI DIRECTOR: <b>{strat}</b></color>";
-            string line3 = "<color=#E2E8F0>🔒 Đã khóa đặt công trình - Mạng nơ-ron đã lập kế hoạch tác chiến cho bầy khủng long!</color>";
+            string line2 = isDev
+                ? $"<color=#00FFFF>🧠 AI DIRECTOR: <b>{strat}</b></color>"
+                : $"<color=#55FFAA>🔭 <b>TRINH SÁT LÀNG (ĐỢT {_CurrentWave}):</b> Đàn khủng long đang tập kết tiến công!</color>";
+            string line3 = isDev
+                ? "<color=#E2E8F0>🔒 Đã khóa đặt công trình - Mạng nơ-ron đã lập kế hoạch tác chiến cho bầy khủng long!</color>"
+                : "<color=#E2E8F0>🔒 Đã khóa đặt công trình - Các chiến binh bộ lạc sẵn sàng nghênh chiến!</color>";
 
             float h1 = headerStyle.CalcHeight(new GUIContent(line1), contentW);
             float h2 = stratStyle.CalcHeight(new GUIContent(line2), contentW);
             float h3 = subStyle.CalcHeight(new GUIContent(line3), contentW);
-            float bannerH = Mathf.Max(110f, 12f + h1 + 6f + h2 + 4f + h3 + 12f);
+            float bannerH = Mathf.Max(90f, 10f + h1 + 5f + h2 + 4f + h3 + 10f);
 
             Rect rect = new Rect(bannerX, bannerY, bannerW, bannerH);
             Mobile.MobileUIHelper.RegisterUIRect(rect);
@@ -4276,9 +4340,9 @@ namespace LlamAcademy.Dinos.RoundManagement
             GUI.backgroundColor = new Color(0.08f, 0.12f, 0.18f, 0.95f);
             GUI.Box(rect, "");
 
-            float curY = bannerY + 12f;
+            float curY = bannerY + 10f;
             GUI.Label(new Rect(bannerX + padX, curY, contentW, h1), line1, headerStyle);
-            curY += h1 + 6f;
+            curY += h1 + 5f;
             GUI.Label(new Rect(bannerX + padX, curY, contentW, h2), line2, stratStyle);
             curY += h2 + 4f;
             GUI.Label(new Rect(bannerX + padX, curY, contentW, h3), line3, subStyle);
@@ -4354,7 +4418,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             GUILayout.Label("<b><size=22><color=#FF4444>☠ THẤT THỦ! LÀNG TIỀN SỬ ĐÃ BỊ PHÁ HỦY ☠</color></size></b>", GUILayout.ExpandWidth(true));
             GUILayout.Space(8);
             GUILayout.Label($"<size=16>Bầy khủng long hung hãn đã tràn qua tuyến phòng thủ ở <b>Đợt {_CurrentWave} / {_MaxWaves}</b>!</size>");
-            GUILayout.Label("<size=14><color=#E0E0E0>Hệ thống phòng thủ làng (Căn cứ, Tháp) sẵn sàng thiết lập lại toàn bộ cho màn mới.</color></size>");
+            GUILayout.Label($"<size=14><color=#E0E0E0>Hệ thống phòng thủ làng (Căn cứ, Tháp) sẵn sàng thiết lập lại toàn bộ để chơi lại <b>Đợt {_CurrentWave}</b>.</color></size>");
             GUILayout.Space(18);
 
             // 4 nút lựa chọn rõ ràng: Thử lại đợt này / Lưu game chọn khe / Chơi từ Wave 1 / Về Menu

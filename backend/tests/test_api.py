@@ -141,6 +141,39 @@ def test_adaptive_counter_mechanisms():
     assert resp_boss["archetype_weights"]["TRex_Boss"] > 0.20
     assert "T-Rex" in resp_boss["tactical_rationale"]
 
+    # 4. Open base (0 walls, 0 traps) -> prioritizes Velociraptor and high vulnerability
+    open_telemetry = {
+        "player_id": "open_base_player",
+        "round": 4,
+        "gold": 200,
+        "base_hp": 100,
+        "watchtowers": 1,
+        "barricades": 0,
+        "spiketraps": 0
+    }
+    resp_open = client.post("/api/v1/ai/predict-wave", json=open_telemetry).json()
+    assert resp_open["archetype_weights"]["Velociraptor_Runner"] > resp_turtle["archetype_weights"]["Velociraptor_Runner"]
+    assert "Căn cứ mở" in resp_open["tactical_rationale"]
+    assert resp_open["vulnerability_score"] > resp_turtle["vulnerability_score"]
+
+    # 5. Shamans (Tesla) + Tarpits + NPC Defenders -> triggers dedicated counter rationale
+    hybrid_telemetry = {
+        "player_id": "hybrid_player",
+        "round": 6,
+        "gold": 850,
+        "base_hp": 35,
+        "watchtowers": 1,
+        "shamans": 3,
+        "tarpits": 2,
+        "defenders": 4,
+        "barricades": 1,
+        "spiketraps": 0
+    }
+    resp_hybrid = client.post("/api/v1/ai/predict-wave", json=hybrid_telemetry).json()
+    assert "Cột Tạo Sét" in resp_hybrid["tactical_rationale"]
+    assert "Hắc Ín" in resp_hybrid["tactical_rationale"]
+    assert "NPC" in resp_hybrid["tactical_rationale"]
+
 
 def test_telemetry_stream_logging_and_summary():
     """Verify real-time game telemetry logging and persistent summary retrieval"""
@@ -149,7 +182,9 @@ def test_telemetry_stream_logging_and_summary():
         "round": 2,
         "gold": 180,
         "base_hp": 95,
-        "game_mode": "TowerDefense"
+        "game_mode": "TowerDefense",
+        "shamans": 2,
+        "defenders": 3
     }
     response = client.post("/api/v1/cloud/telemetry", json=telemetry)
     assert response.status_code == 200

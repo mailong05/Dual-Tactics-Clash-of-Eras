@@ -376,7 +376,9 @@ namespace LlamAcademy.Dinos.UI
                 ? (PrehistoricGameModeManager.Instance != null ? PrehistoricGameModeManager.Instance.AssaultLevel : 1)
                 : (PrehistoricGameplayManager.Instance != null ? PrehistoricGameplayManager.Instance.CurrentWave : 1);
 
-            string retryTitle = $"<b><size=13>🔄 CHƠI LẠI MÀN {curLevel}</size></b>";
+            string retryTitle = isAssault
+                ? $"<b><size=13>🔄 CHƠI LẠI MÀN {curLevel}</size></b>"
+                : $"<b><size=13>🔄 CHƠI LẠI ĐỢT {curLevel}</size></b>";
             if (GUILayout.Button(retryTitle, GUILayout.Height(42)))
             {
                 IsOpen = false;
@@ -430,6 +432,42 @@ namespace LlamAcademy.Dinos.UI
 
             GUI.backgroundColor = Color.white;
             GUILayout.EndHorizontal();
+
+            GUILayout.Space(6);
+
+            // Chuyển đổi Chế độ Người Chơi (ẩn công cụ XAI) vs Giảng viên / Developer (hiện XAI)
+            bool isDevMode = AI.PrehistoricDeveloperMode.IsDeveloperMode;
+            GUI.backgroundColor = isDevMode ? new Color(0.25f, 0.75f, 0.55f) : new Color(0.28f, 0.36f, 0.52f);
+            string devBtnLabel = isDevMode
+                ? "<b>🔬 CHẾ ĐỘ: GIẢNG VIÊN / DEV (ĐANG HIỆN XAI)</b>\n<size=10>Phím [F9] • Bấm để chuyển về Chế độ Người Chơi gọn sạch</size>"
+                : "<b>🎮 CHẾ ĐỘ: NGƯỜI CHƠI (AI CHẠY NGẦM)</b>\n<size=10>Phím [F9] • Bấm để bật AI Monitor [F1] & Heatmap [H] cho Giảng viên</size>";
+            if (GUILayout.Button(devBtnLabel, GUILayout.Height(40)))
+            {
+                AI.PrehistoricDeveloperMode.ToggleDeveloperMode(showToast: true);
+                audio?.PlayButtonClick();
+            }
+
+            if (isDevMode)
+            {
+                GUILayout.Space(3);
+                GUILayout.BeginHorizontal();
+                GUI.backgroundColor = new Color(0.12f, 0.45f, 0.65f);
+                if (GUILayout.Button("<b>🧠 Mở AI Monitor [F1]</b>", GUILayout.Height(28)))
+                {
+                    IsOpen = false;
+                    PrehistoricNeuralMonitorUI.Instance?.ToggleWindow();
+                    audio?.PlayButtonClick();
+                }
+                GUI.backgroundColor = new Color(0.15f, 0.55f, 0.45f);
+                if (GUILayout.Button("<b>🗺️ Bật/Tắt Heatmap [H]</b>", GUILayout.Height(28)))
+                {
+                    AI.ThreatHeatmapVisualizer.Instance?.ToggleHeatmap();
+                    audio?.PlayButtonClick();
+                }
+                GUILayout.EndHorizontal();
+            }
+
+            GUI.backgroundColor = Color.white;
             GUILayout.EndVertical();
 
             GUILayout.EndScrollView();
