@@ -193,19 +193,39 @@ namespace LlamAcademy.Dinos.Unit
             // 0. Xử lý các chiến binh NPC đang đứng trên công trình này sụp đổ và hy sinh
             EliminateDefendersOnCollapsingStructure();
 
-            // 1. Lập tức vô hiệu hóa Collider, NavMeshObstacle và Renderer của TOÀN BỘ đoạn tường (bao gồm cả khung ngoài, cọc gỗ bên trong, chân đế, khiên)
-            // đảm bảo cả đoạn tường biến mất đồng bộ 100%, không để sót khung tường ngoài hay cọc gỗ bên trong!
+            // 1. Ghi nhận Bounds của công trình TRƯỚC khi tắt Renderer/Collider để xử lý mặt sàn gắn liền (cầu gỗ / dốc gỗ)
             GameObject targetRoot = Root != null ? Root : gameObject;
+            Bounds collapsedBounds = new Bounds(transform.position, new Vector3(4.5f, 4.0f, 4.5f));
+            bool hasCollapsedBounds = false;
+            Renderer[] rends = targetRoot.GetComponentsInChildren<Renderer>(true);
+            foreach (var r in rends)
+            {
+                if (r == null) continue;
+                if (r.enabled)
+                {
+                    if (!hasCollapsedBounds) { collapsedBounds = r.bounds; hasCollapsedBounds = true; }
+                    else collapsedBounds.Encapsulate(r.bounds);
+                }
+            }
             Collider[] cols = targetRoot.GetComponentsInChildren<Collider>(true);
+            if (!hasCollapsedBounds)
+            {
+                foreach (var c in cols)
+                {
+                    if (c == null || !c.enabled) continue;
+                    if (!hasCollapsedBounds) { collapsedBounds = c.bounds; hasCollapsedBounds = true; }
+                    else collapsedBounds.Encapsulate(c.bounds);
+                }
+            }
+
+            // Lập tức vô hiệu hóa Collider, NavMeshObstacle và Renderer của TOÀN BỘ đoạn tường
             foreach (var c in cols) if (c != null) c.enabled = false;
             NavMeshObstacle[] obstacles = targetRoot.GetComponentsInChildren<NavMeshObstacle>(true);
             foreach (var obs in obstacles) if (obs != null) { obs.enabled = false; obs.carving = false; }
-            Renderer[] rends = targetRoot.GetComponentsInChildren<Renderer>(true);
             foreach (var r in rends) if (r != null) r.enabled = false;
 
-            // 1b. Nếu công trình bị phá hủy là cầu gỗ/dốc/cổng, lập tức làm biến mất toàn bộ mặt sàn cầu
-            // (Smooth Floor, Walkway_Deck, ván gỗ plank) xung quanh để không để lại sàn ma trôi nổi
-            DeactivateAssociatedBridgeFloors();
+            // 1b. Nếu công trình bị phá hủy là cầu gỗ / dốc gỗ, làm biến mất phần mặt sàn (Smooth Floor / Walkway_Deck) tương ứng ngay bên dưới
+            DeactivateAssociatedBridgeFloors(collapsedBounds);
 
             // 2. Tự động sụp đổ đoạn tường liền kề để tạo khoảng trống đột phá rộng 5m thênh thang
             WidenBreachOpening(transform.position, 2.8f);
@@ -274,31 +294,33 @@ namespace LlamAcademy.Dinos.Unit
 
                 
         /// <summary>
-        /// Tự động dò tìm và vô hiệu hóa toàn bộ mặt sàn gỗ (Bridge_Tribal, Ramp_Tribal, Smooth Floor, Walkway_Deck, ván gỗ)
-        /// nằm ngay bên dưới hoặc trong phạm vi liên đới (bán kính 12.0m) của công trình/rào chắn bị phá hủy,
-        /// loại bỏ hoàn toàn hiện tượng sàn dốc/bản gỗ ma trôi nổi khi rào cọc bị húc đổ (Hình 8).
+        /// Khi cầu gỗ (Bridge_Tribal) hoặc dốc gỗ (Ramp_Tribal) bị phá hủy, xóa bỏ luôn phần mặt sàn
+        /// (Smooth Floor / Walkway_Deck / FloorDeck) gắn dưới nhịp cầu đó cả về hiển thị lẫn va chạm.
         /// </summary>
-        private void DeactivateAssociatedBridgeFloors()
+        private void DeactivateAssociatedBridgeFloors(Bounds collapsedBounds)
         {
+            string selfName = gameObject.name.ToLowerInvariant();
+            bool isCollapsedBridge = selfName.Contains("bridge") || selfName.Contains("ramp");
+
             Vector3 wallPos = transform.position;
+            Bounds carveBox = collapsedBounds;
+            carveBox.Expand(new Vector3(2.4f, 16f, 2.4f));
+
             var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             foreach (var t in allTransforms)
             {
                 if (t == null || t == transform || (Root != null && t == Root.transform)) continue;
                 string tn = t.gameObject.name.ToLowerInvariant();
 
-                // TUYỆT ĐỐI không can thiệp hoặc tắt nhầm bất kỳ hàng rào cọc gỗ, ván chắn, khiên hay công trình phòng thủ nào!
+                // TUYỆT ĐỐI không can thiệp hoặc tắt nhầm hàng rào, cọc gỗ hay công trình phòng thủ khác
                 if (tn.Contains("defenses") || tn.Contains("barricade") || tn.Contains("wall") ||
                     tn.Contains("segment") || tn.Contains("shield") || tn.Contains("palisade") || tn.Contains("fortress"))
                 {
                     continue;
                 }
 
-                // BẢO VỆ TUYỆT ĐỐI TOÀN BỘ CẦU GỖ, DỐC LÀNG, SÀN ĐI BỘ VÀ KIẾN TRÚC CỐ ĐỊNH CỦA LÀNG:
-                // Tuyệt đối không bao giờ tắt dốc gỗ chính giữa (Ramp_Tribal), cầu qua sông (Bridge_Tribal),
-                // sàn gỗ (Walkway_Deck, Smooth Floor), cổng vòm, chòi canh hay lều làng khi một hàng rào bị phá vỡ!
-                if (tn.Contains("ramp_tribal") || tn.Contains("bridge_tribal") || 
-                    tn.Contains("walkway_deck") || tn.Contains("smooth floor") ||
+                // Giữ nguyên các nhịp cầu / dốc gỗ / tháp / lều khác vẫn còn sống
+                if (tn.Contains("ramp_tribal") || tn.Contains("bridge_tribal") ||
                     tn.Contains("overhead_arch") || tn.Contains("arch entry") ||
                     tn.Contains("big tower") || tn.Contains("watchtower") ||
                     tn.Contains("hut") || tn.Contains("tent") || tn.Contains("base"))
@@ -306,19 +328,21 @@ namespace LlamAcademy.Dinos.Unit
                     continue;
                 }
 
-                // Nhận diện sàn cầu, bản mặt cầu, dốc hoặc sàn gỗ đi bộ
-                bool isFloor = tn.Contains("bridge") ||
-                               tn.Contains("ramp") ||
-                               tn.Contains("smooth floor") || 
-                               tn.Contains("walkway") || 
-                               tn.Contains("deck") || 
-                               tn.Contains("floor");
+                // Nếu là Smooth Floor tổng hợp mặt sàn gỗ: cắt bỏ đúng phần tam giác thuộc nhịp cầu vừa sập
+                if (isCollapsedBridge && tn.Contains("smooth floor"))
+                {
+                    CarveOutSmoothFloorUnderCollapsedBridge(t.gameObject, carveBox);
+                    continue;
+                }
 
-                if (isFloor)
+                // Nhận diện sàn cầu / ván sàn rời đi kèm
+                bool isFloor = tn.Contains("walkway") || tn.Contains("deck") || tn.Contains("floordeck") ||
+                               tn.Contains("bridge") || tn.Contains("ramp") || tn.Contains("floor");
+
+                if (isFloor && (isCollapsedBridge || (!tn.Contains("smooth floor") && !tn.Contains("walkway_deck"))))
                 {
                     float dist = Vector2.Distance(new Vector2(t.position.x, t.position.z), new Vector2(wallPos.x, wallPos.z));
 
-                    // Đồng thời kiểm tra khoảng cách đến điểm gần nhất trên Collider của sàn
                     Collider floorCol = t.GetComponentInChildren<Collider>();
                     if (floorCol != null)
                     {
@@ -327,8 +351,9 @@ namespace LlamAcademy.Dinos.Unit
                         dist = Mathf.Min(dist, closestDist);
                     }
 
-                    // Chỉ thu hẹp trong phạm vi cực gần (bán kính <= 6.0m) của đoạn tường bị phá hủy
-                    bool inBreachCorridor = (dist <= 6.0f);
+                    bool inBreachCorridor = isCollapsedBridge
+                        ? (dist <= 6.5f || IsPointInsideXZ(carveBox, t.position))
+                        : (dist <= 4.5f);
 
                     if (inBreachCorridor)
                     {
@@ -337,7 +362,6 @@ namespace LlamAcademy.Dinos.Unit
                         Collider[] cList = t.GetComponentsInChildren<Collider>(true);
                         foreach (var c in cList) if (c != null) c.enabled = false;
 
-                        // Nếu đối tượng có gắn script Wall/Unit, dọn dẹp health bar
                         Wall attachedWall = t.GetComponent<Wall>();
                         if (attachedWall != null && attachedWall != this)
                         {
@@ -355,6 +379,120 @@ namespace LlamAcademy.Dinos.Unit
                         t.gameObject.SetActive(false);
                     }
                 }
+            }
+        }
+
+        private static bool IsPointInsideXZ(Bounds b, Vector3 p)
+        {
+            return p.x >= b.min.x && p.x <= b.max.x && p.z >= b.min.z && p.z <= b.max.z;
+        }
+
+        private void CarveOutSmoothFloorUnderCollapsedBridge(GameObject smoothFloorGO, Bounds carveBox)
+        {
+            if (smoothFloorGO == null) return;
+            MeshFilter mf = smoothFloorGO.GetComponent<MeshFilter>();
+            if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable) return;
+
+            SmoothFloorMeshBackup backup = smoothFloorGO.GetComponent<SmoothFloorMeshBackup>();
+            if (backup == null)
+            {
+                backup = smoothFloorGO.AddComponent<SmoothFloorMeshBackup>();
+                backup.CaptureOriginal(mf.sharedMesh);
+            }
+
+            // Thu thập Bounds của các cầu gỗ / dốc gỗ KHÁC đang còn sống để không cắt lẹm sang sàn của cầu chưa bị phá
+            var aliveBridgeBounds = new System.Collections.Generic.List<Bounds>();
+            var allWalls = FindObjectsByType<Wall>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            foreach (var ow in allWalls)
+            {
+                if (ow == null || ow == this || ow.Health <= 0 || !ow.gameObject.activeInHierarchy) continue;
+                string own = ow.gameObject.name.ToLowerInvariant();
+                if (!own.Contains("bridge") && !own.Contains("ramp")) continue;
+
+                Renderer owRend = ow.GetComponentInChildren<Renderer>();
+                if (owRend != null)
+                {
+                    aliveBridgeBounds.Add(owRend.bounds);
+                }
+                else
+                {
+                    Collider owCol = ow.GetComponentInChildren<Collider>();
+                    if (owCol != null) aliveBridgeBounds.Add(owCol.bounds);
+                }
+            }
+
+            Mesh srcMesh = mf.sharedMesh;
+            Vector3[] verts = srcMesh.vertices;
+            Matrix4x4 localToWorld = smoothFloorGO.transform.localToWorldMatrix;
+
+            Mesh carvedMesh = Instantiate(srcMesh);
+            carvedMesh.name = srcMesh.name + "_RuntimeCarved";
+
+            int totalRemainingTris = 0;
+            for (int sub = 0; sub < srcMesh.subMeshCount; sub++)
+            {
+                int[] tris = srcMesh.GetTriangles(sub);
+                var kept = new System.Collections.Generic.List<int>(tris.Length);
+
+                for (int i = 0; i < tris.Length; i += 3)
+                {
+                    int i0 = tris[i];
+                    int i1 = tris[i + 1];
+                    int i2 = tris[i + 2];
+
+                    Vector3 w0 = localToWorld.MultiplyPoint3x4(verts[i0]);
+                    Vector3 w1 = localToWorld.MultiplyPoint3x4(verts[i1]);
+                    Vector3 w2 = localToWorld.MultiplyPoint3x4(verts[i2]);
+                    Vector3 centroid = (w0 + w1 + w2) / 3f;
+
+                    bool hitsCollapsed = IsPointInsideXZ(carveBox, centroid) ||
+                                         IsPointInsideXZ(carveBox, w0) ||
+                                         IsPointInsideXZ(carveBox, w1) ||
+                                         IsPointInsideXZ(carveBox, w2);
+
+                    bool protectedByAliveBridge = false;
+                    if (hitsCollapsed)
+                    {
+                        for (int ab = 0; ab < aliveBridgeBounds.Count; ab++)
+                        {
+                            if (IsPointInsideXZ(aliveBridgeBounds[ab], centroid))
+                            {
+                                protectedByAliveBridge = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (hitsCollapsed && !protectedByAliveBridge)
+                    {
+                        continue; // Cắt bỏ tam giác sàn cầu của nhịp cầu vừa sập
+                    }
+
+                    kept.Add(i0);
+                    kept.Add(i1);
+                    kept.Add(i2);
+                    totalRemainingTris++;
+                }
+
+                carvedMesh.SetTriangles(kept, sub);
+            }
+
+            carvedMesh.RecalculateBounds();
+            mf.sharedMesh = carvedMesh;
+
+            MeshCollider mc = smoothFloorGO.GetComponent<MeshCollider>();
+            if (mc != null)
+            {
+                mc.sharedMesh = null;
+                mc.sharedMesh = carvedMesh;
+                mc.enabled = totalRemainingTris > 0;
+            }
+
+            if (totalRemainingTris == 0)
+            {
+                foreach (var r in smoothFloorGO.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = false;
+                smoothFloorGO.SetActive(false);
+                _deactivatedAssociatedFloors.Add(smoothFloorGO);
             }
         }
 
@@ -573,6 +711,36 @@ private IEnumerator HandleDeath()
                 // Do not remove surface data on obstacle destroy.
             }
         }
+    }
 
+    /// <summary>
+    /// Lưu bản gốc của Smooth Floor để khôi phục nguyên vẹn khi chơi lại hoặc chuyển màn mới.
+    /// </summary>
+    public class SmoothFloorMeshBackup : MonoBehaviour
+    {
+        public Mesh OriginalMesh { get; private set; }
+
+        public void CaptureOriginal(Mesh mesh)
+        {
+            if (OriginalMesh == null && mesh != null)
+            {
+                OriginalMesh = mesh;
+            }
+        }
+
+        public static void RestoreIfPresent(GameObject go)
+        {
+            if (go == null) return;
+            if (go.TryGetComponent(out SmoothFloorMeshBackup backup) && backup.OriginalMesh != null)
+            {
+                if (go.TryGetComponent(out MeshFilter mf)) mf.sharedMesh = backup.OriginalMesh;
+                if (go.TryGetComponent(out MeshCollider mc))
+                {
+                    mc.sharedMesh = null;
+                    mc.sharedMesh = backup.OriginalMesh;
+                    mc.enabled = true;
+                }
+            }
+        }
     }
 }

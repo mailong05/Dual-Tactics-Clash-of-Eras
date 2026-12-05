@@ -919,53 +919,71 @@ namespace LlamAcademy.Dinos.AI
         /// </summary>
 
         private string GenerateTacticalRationale(float[] input, float[] archProbs, float[] routeProbs, float vuln, int wave, int wallCount)
-
         {
-
             List<string> reasons = new List<string>();
 
+            int archCount = Mathf.RoundToInt(input[3] * 10f);
+            int ballCount = Mathf.RoundToInt(input[4] * 6f);
+            int cataCount = Mathf.RoundToInt(input[5] * 4f);
+            int teslaCount = Mathf.RoundToInt(input[6] * 4f);
+            int frostCount = Mathf.RoundToInt(input[7] * 6f);
+            int trapCount = Mathf.RoundToInt(input[8] * 8f);
+            int totalDps = Mathf.RoundToInt(input[10] * 300f);
+
+            int velPct = Mathf.RoundToInt(archProbs[0] * 100f);
+            int flyPct = Mathf.RoundToInt(archProbs[1] * 100f);
+            int tankPct = Mathf.RoundToInt(archProbs[2] * 100f);
+            int bossPct = Mathf.RoundToInt(archProbs[3] * 100f);
+
+            string domName = "Velociraptor";
+            int domPct = velPct;
+            if (flyPct >= velPct && flyPct >= tankPct && flyPct >= bossPct) { domName = "Quái Bay Pterodactyl"; domPct = flyPct; }
+            else if (tankPct >= velPct && tankPct >= flyPct && tankPct >= bossPct) { domName = "Thiết Giáp Ankylosaurus"; domPct = tankPct; }
+            else if (bossPct > velPct && bossPct > flyPct && bossPct > tankPct) { domName = "T-Rex Bạo Chúa"; domPct = bossPct; }
+
             if (wallCount == 0)
-
             {
-
-                reasons.Add($"🟢 <b>[CĂN CỨ MỞ - 0 TƯỜNG]:</b> Phát hiện người chơi không dựng tường -> Deep Learning tối ưu bầy săn mồi: <b>{Mathf.RoundToInt(archProbs[0] * 100)}% Velociraptor</b> tốc độ cao chạy thẳng đánh chiếm Nhà Làng!");
-
+                if (trapCount >= 2 && totalDps >= 60)
+                {
+                    reasons.Add($"🟢 <b>[CĂN CỨ MỞ - 0 TƯỜNG]:</b> Không thấy người chơi đặt tường chắn, nhưng phát hiện <b>{trapCount} Cạm Bẫy (Bẫy Chông)</b> cùng <b>~{totalDps} DPS hỏa lực</b> -> Điều chỉnh đội hình ưu tiên <b>{domPct}% {domName}</b> để né bẫy mặt đất và đánh thẳng Nhà Làng!");
+                }
+                else if (trapCount >= 2)
+                {
+                    reasons.Add($"🟢 <b>[CĂN CỨ MỞ - NHIỀU CẠM BẪY]:</b> Không thấy người chơi đặt tường, nhưng phát hiện người chơi rải tới <b>{trapCount} Cạm Bẫy</b> -> Hạn chế dồn 1 cục bộ binh nhẹ, chọn <b>{domPct}% {domName}</b> áp sát né bẫy.");
+                }
+                else if (cataCount + teslaCount >= 2)
+                {
+                    reasons.Add($"🟢 <b>[CĂN CỨ MỞ - HỎA LỰC AoE MẠNH]:</b> Không thấy người chơi đặt tường, nhưng phát hiện <b>{cataCount} Pháo Cối & {teslaCount} Tổ Sét</b> diện rộng (~{totalDps} DPS) -> Giảm Velociraptor mỏng máu xuống <b>{velPct}%</b>, tăng cường <b>{domPct}% {domName}</b> chống sát thương lan!");
+                }
+                else if (archCount + ballCount >= 3 || totalDps >= 90)
+                {
+                    reasons.Add($"🟢 <b>[CĂN CỨ MỞ - HỎA LỰC TỈA ĐƠN]:</b> Không dựng tường nhưng bố trí <b>{archCount} Cung Thủ, {ballCount} Tháp Nỏ</b> (~{totalDps} DPS) -> Deep Learning tung <b>{velPct}% Velociraptor</b> cơ động + né đòn áp đảo hỏa lực đơn mục tiêu!");
+                }
+                else
+                {
+                    reasons.Add($"🟢 <b>[CĂN CỨ TRỐNG - 0 TƯỜNG]:</b> Không có tường chắn và hỏa lực còn mỏng (~{totalDps} DPS) -> Tối ưu bầy săn mồi <b>{velPct}% Velociraptor</b> chạy thẳng đánh chiếm Nhà Làng!");
+                }
             }
-
             else
-
             {
-
-                reasons.Add($"🛡️ <b>[CĂN CỨ MÊ CUNG]:</b> Phát hiện người chơi xây <b>{wallCount} tường rào</b> cản đường -> Deep Learning chuyển đổi đối trọng: <b>{Mathf.RoundToInt(archProbs[1] * 100)}% Quái Bay Pterodactyl</b> vượt tường & <b>{Mathf.RoundToInt(archProbs[2] * 100)}% Thiết Giáp Ankylosaurus</b> phá chướng ngại vật!");
-
+                reasons.Add($"🛡️ <b>[CĂN CỨ MÊ CUNG - {wallCount} TƯỜNG]:</b> Phát hiện <b>{wallCount} tường rào</b> chặn đường (~{totalDps} DPS hỏa lực) -> Chuyển đối trọng sang <b>{flyPct}% Quái Bay Pterodactyl</b> vượt tường & <b>{tankPct}% Thiết Giáp Ankylosaurus</b> húc phá chướng ngại vật!");
             }
 
-            if (input[5] > 0.25f)
-
+            if (frostCount >= 2)
             {
-
-                reasons.Add($"Phát hiện {Mathf.RoundToInt(input[5] * 4)} Pháo Cối diện rộng -> Tăng Thiết Giáp hấp thụ chấn động.");
-
+                reasons.Add($"Phát hiện <b>{frostCount} Tháp Băng</b> làm chậm -> Tránh dồn đơn lẻ, giữ nhịp đẩy bằng {domName}.");
             }
-
-            else if (input[3] > 0.3f || input[4] > 0.25f)
-
+            if (Mathf.Abs(input[12] - input[13]) > 0.28f && (archCount + ballCount + cataCount + teslaCount) >= 2)
             {
-
-                reasons.Add($"Phát hiện hỏa lực tỉa đơn dày đặc -> Điều động phân tán quái vật tránh dồn cụm.");
-
+                string weakFlank = input[12] > input[13] ? "Cánh Phải" : "Cánh Trái";
+                reasons.Add($"Phát hiện phòng thủ lệch sườn -> Khai thác góc mù <b>{weakFlank}</b>.");
             }
-
             if (wave >= 8)
-
             {
-
                 reasons.Add("👑 <b>T-Rex Bạo Chúa</b> đã thức tỉnh lĩnh xướng đợt công thành!");
-
             }
 
             return string.Join(" | ", reasons);
-
         }
 
         /// <summary>

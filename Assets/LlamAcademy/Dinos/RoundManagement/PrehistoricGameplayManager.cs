@@ -790,6 +790,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 if (isFloor)
                 {
                     t.gameObject.SetActive(true);
+                    Unit.SmoothFloorMeshBackup.RestoreIfPresent(t.gameObject);
                     Transform[] floorChildren = t.GetComponentsInChildren<Transform>(true);
                     foreach (var c in floorChildren) if (c != null) c.gameObject.SetActive(true);
                     Renderer[] rends = t.GetComponentsInChildren<Renderer>(true);
@@ -1381,6 +1382,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 if (fn.Contains("Smooth Floor") || fn.Contains("Walkway_Deck") || fn.Contains("Collider_Walkway_Deck"))
                 {
                     fl.gameObject.SetActive(true);
+                    Unit.SmoothFloorMeshBackup.RestoreIfPresent(fl.gameObject);
                     foreach (var r in fl.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = true;
                     foreach (var c in fl.GetComponentsInChildren<Collider>(true)) if (c != null) c.enabled = true;
                     // Đảm bảo sàn không bao giờ có NavMeshObstacle
@@ -1976,11 +1978,9 @@ namespace LlamAcademy.Dinos.RoundManagement
         private IEnumerator TacticalCountdownRoutine(int waveIndex)
         {
             _TacticalCountdownRemaining = 5f;
-            string stratDesc = AI.ThreatAwarePathfinding.Instance != null 
-                ? AI.ThreatAwarePathfinding.Instance.StrategyDescription 
-                : "Phân tích bố phòng";
-
-            ShowAnnouncement($"🧠 <color=#00E5FF>AI DIRECTOR: {stratDesc}</color>", 5.0f);
+            // Xóa thông báo cũ để DrawTacticalCountdownOverlay hiển thị duy nhất 1 bảng đếm ngược rõ ràng, không bị chồng chữ
+            ScreenAnnouncement = "";
+            AnnouncementTimer = 0f;
 
             int lastAnnouncedSecond = 6;
             while (_TacticalCountdownRemaining > 0f)
@@ -4151,14 +4151,13 @@ namespace LlamAcademy.Dinos.RoundManagement
             }
             else if (_CurrentPhase == PrehistoricWavePhase.TacticalCountdown)
             {
-                float boxHeight = 54f;
+                float boxHeight = 46f;
                 Rect cdRect = new Rect(x, currentY, dockWidth, boxHeight);
                 Mobile.MobileUIHelper.RegisterUIRect(cdRect);
 
                 int sec = Mathf.Max(1, Mathf.CeilToInt(_TacticalCountdownRemaining));
                 GUI.backgroundColor = new Color(0.95f, 0.65f, 0.1f, 0.95f);
-                string strat = AI.ThreatAwarePathfinding.Instance != null ? AI.ThreatAwarePathfinding.Instance.StrategyDescription : "Phân tích đội hình";
-                GUI.Box(cdRect, $"<b><size=13><color=white>⏳ XUẤT TRẬN: {sec}s\n<size=10><color=#FFF8DC>{strat}</color></size></color></size></b>");
+                GUI.Box(cdRect, $"<b><size=12><color=white>⏳ XUẤT TRẬN: {sec}s\n<size=10><color=#FFF8DC>AI đang khóa chiến thuật</color></size></color></size></b>");
                 GUI.backgroundColor = Color.white;
                 currentY += boxHeight + 6f;
             }
@@ -4254,12 +4253,14 @@ namespace LlamAcademy.Dinos.RoundManagement
         private void DrawScreenAnnouncement()
         {
             if (string.IsNullOrEmpty(ScreenAnnouncement)) return;
+            // Không vẽ banner phụ đè lên bảng đếm ngược chiến thuật (đã hiển thị đầy đủ AI Director)
+            if (_CurrentPhase == PrehistoricWavePhase.TacticalCountdown && !IsAssaultMode) return;
 
             bool isAssault = IsAssaultMode;
             float baseTopY = Mobile.MobileUIHelper.GetSafeAnnouncementTopY(isAssault ? 136f : 168f);
-            Mobile.MobileUIHelper.ComputeResponsiveBannerBounds(isAssault, baseTopY, 680f, out float x, out float y, out float w);
+            Mobile.MobileUIHelper.ComputeResponsiveBannerBounds(isAssault, baseTopY, 660f, out float x, out float y, out float w);
 
-            int fontSz = Mathf.Clamp(Mathf.RoundToInt(15f * Mobile.MobileUIHelper.AspectScale), 12, 16);
+            int fontSz = Mathf.Clamp(Mathf.RoundToInt(13.5f * Mobile.MobileUIHelper.AspectScale), 11, 15);
             GUIStyle style = new GUIStyle(GUI.skin.label)
             {
                 alignment = TextAnchor.MiddleCenter,
@@ -4274,7 +4275,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             float padY = 10f;
             float contentW = Mathf.Max(140f, w - padX * 2f);
             float textH = style.CalcHeight(new GUIContent(ScreenAnnouncement), contentW);
-            float h = Mathf.Max(46f, textH + padY * 2f);
+            float h = Mathf.Max(44f, textH + padY * 2f);
 
             Rect rect = new Rect(x, y, w, h);
             Mobile.MobileUIHelper.RegisterUIRect(rect);
@@ -4290,7 +4291,7 @@ namespace LlamAcademy.Dinos.RoundManagement
         {
             int sec = Mathf.Max(1, Mathf.CeilToInt(_TacticalCountdownRemaining));
             float baseTopY = Mobile.MobileUIHelper.GetSafeAnnouncementTopY(168f);
-            Mobile.MobileUIHelper.ComputeResponsiveBannerBounds(false, baseTopY, 820f, out float bannerX, out float bannerY, out float bannerW);
+            Mobile.MobileUIHelper.ComputeResponsiveBannerBounds(false, baseTopY, 740f, out float bannerX, out float bannerY, out float bannerW);
 
             float padX = 16f;
             float contentW = Mathf.Max(180f, bannerW - padX * 2f);
@@ -4298,16 +4299,16 @@ namespace LlamAcademy.Dinos.RoundManagement
 
             GUIStyle headerStyle = GetCenterHeaderStyle();
             headerStyle.wordWrap = true;
-            headerStyle.fontSize = Mathf.Clamp(Mathf.RoundToInt(20f * aScale), 14, 22);
+            headerStyle.fontSize = Mathf.Clamp(Mathf.RoundToInt(16f * aScale), 12, 18);
 
             GUIStyle stratStyle = new GUIStyle(headerStyle)
             {
-                fontSize = Mathf.Clamp(Mathf.RoundToInt(15f * aScale), 12, 16)
+                fontSize = Mathf.Clamp(Mathf.RoundToInt(12.5f * aScale), 10, 14)
             };
 
             GUIStyle subStyle = new GUIStyle(headerStyle)
             {
-                fontSize = Mathf.Clamp(Mathf.RoundToInt(13f * aScale), 10, 14)
+                fontSize = Mathf.Clamp(Mathf.RoundToInt(11f * aScale), 9, 12)
             };
 
             string strat = AI.ThreatAwarePathfinding.Instance != null
@@ -4321,7 +4322,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             float h1 = headerStyle.CalcHeight(new GUIContent(line1), contentW);
             float h2 = stratStyle.CalcHeight(new GUIContent(line2), contentW);
             float h3 = subStyle.CalcHeight(new GUIContent(line3), contentW);
-            float bannerH = Mathf.Max(110f, 12f + h1 + 6f + h2 + 4f + h3 + 12f);
+            float bannerH = Mathf.Max(90f, 10f + h1 + 5f + h2 + 4f + h3 + 10f);
 
             Rect rect = new Rect(bannerX, bannerY, bannerW, bannerH);
             Mobile.MobileUIHelper.RegisterUIRect(rect);
@@ -4329,9 +4330,9 @@ namespace LlamAcademy.Dinos.RoundManagement
             GUI.backgroundColor = new Color(0.08f, 0.12f, 0.18f, 0.95f);
             GUI.Box(rect, "");
 
-            float curY = bannerY + 12f;
+            float curY = bannerY + 10f;
             GUI.Label(new Rect(bannerX + padX, curY, contentW, h1), line1, headerStyle);
-            curY += h1 + 6f;
+            curY += h1 + 5f;
             GUI.Label(new Rect(bannerX + padX, curY, contentW, h2), line2, stratStyle);
             curY += h2 + 4f;
             GUI.Label(new Rect(bannerX + padX, curY, contentW, h3), line3, subStyle);

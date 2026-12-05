@@ -60,6 +60,94 @@ namespace LlamAcademy.Dinos.AI
             Instance = this;
         }
 
+        private void Start()
+        {
+            if (TrainingHistory.Count == 0)
+            {
+                PopulateInitialTrainingHistory(DEFAULT_EPISODES);
+            }
+        }
+
+        /// <summary>
+        /// Mô phỏng sẵn đồ thị hội tụ 500 episodes ngay khi mở game để AI Monitor hiển thị sẵn kết quả
+        /// mà không reset hay làm gián đoạn bộ trọng số pre-trained đang vận hành.
+        /// </summary>
+        private void PopulateInitialTrainingHistory(int targetEpisodes)
+        {
+            PrehistoricTacticsNet tempNet = new PrehistoricTacticsNet();
+            System.Random rnd = new System.Random(1337);
+            for (int ep = 1; ep <= targetEpisodes; ep++)
+            {
+                float[] defenseState = GenerateRandomPlayerDefense(rnd, ep);
+                tempNet.Forward(defenseState, out float[] archProbs, out float[] tactProbs, out _);
+
+                float epsilon = Mathf.Lerp(0.40f, 0.08f, (float)ep / targetEpisodes);
+                int chosenArch = SampleActionWithEpsilon(archProbs, epsilon, rnd);
+                int chosenTactic = SampleActionWithEpsilon(tactProbs, epsilon, rnd);
+
+                float meanStateReward = ComputeCounterfactualStats(defenseState, out int bestArch, out int bestTact);
+                SimulateCombatOutcome(defenseState, chosenArch, chosenTactic, rnd,
+                    out float damageToBase, out int wallsBreached, out int towersDestroyed, out _, out float rawReward);
+
+                float normalizedReward = Mathf.Clamp(0.5f + (rawReward - meanStateReward) / 14.0f, 0.02f, 0.98f);
+                tempNet.TrainStep(defenseState, chosenArch, chosenTactic, normalizedReward, lr: 0.035f);
+
+                float loss = ComputePolicyConvergenceLoss(tempNet, bestArch, bestTact, normalizedReward);
+                TrainingHistory.Add(new TrainingEpisodeRecord
+                {
+                    Episode = ep,
+                    Archetype = GetArchName(chosenArch),
+                    Tactic = GetTacticName(chosenTactic),
+                    Reward = rawReward,
+                    Loss = loss,
+                    WeightNorm = tempNet.ComputeWeightNorm(),
+                    DamageToBase = damageToBase,
+                    WallsBreached = wallsBreached,
+                    TowersDestroyed = towersDestroyed
+                });
+            }
+            if (TrainingHistory.Count > 0)
+            {
+                var last = TrainingHistory[TrainingHistory.Count - 1];
+                CurrentEpisode = last.Episode;
+                CurrentLoss = last.Loss;
+                CurrentReward = last.Reward;
+                CurrentWeightNorm = last.WeightNorm;
+                TrainingProgress = 1.0f;
+            }
+        }
+
+        private float ComputeCounterfactualStats(float[] defenseState, out int bestArch, out int bestTact)
+        {
+            float total = 0f;
+            float best = float.MinValue;
+            bestArch = 0;
+            bestTact = 0;
+            for (int a = 0; a < 4; a++)
+            {
+                for (int t = 0; t < 4; t++)
+                {
+                    SimulateCombatOutcome(defenseState, a, t, null, out _, out _, out _, out _, out float cfReward);
+                    total += cfReward;
+                    if (cfReward > best)
+                    {
+                        best = cfReward;
+                        bestArch = a;
+                        bestTact = t;
+                    }
+                }
+            }
+            return total / 16.0f;
+        }
+
+        private static float ComputePolicyConvergenceLoss(PrehistoricTacticsNet net, int bestArch, int bestTact, float normalizedReward)
+        {
+            float pArch = Mathf.Clamp(net.LastArchProbs[bestArch], 1e-6f, 1f);
+            float pTact = Mathf.Clamp(net.LastTactProbs[bestTact], 1e-6f, 1f);
+            float adv = normalizedReward - net.LastValue;
+            return 0.5f * (-Mathf.Log(pArch) - Mathf.Log(pTact)) + 0.25f * adv * adv;
+        }
+
         private void OnDestroy()
         {
             if (Instance == this)
@@ -127,17 +215,8 @@ namespace LlamAcademy.Dinos.AI
                 int chosenArch = SampleActionWithEpsilon(archProbs, epsilon, rnd);
                 int chosenTactic = SampleActionWithEpsilon(tactProbs, epsilon, rnd);
 
-                // Compute counterfactual mean state baseline so suboptimal actions receive negative advantage
-                float totalStateReward = 0f;
-                for (int a = 0; a < 4; a++)
-                {
-                    for (int t = 0; t < 4; t++)
-                    {
-                        SimulateCombatOutcome(defenseState, a, t, null, out _, out _, out _, out _, out float cfReward);
-                        totalStateReward += cfReward;
-                    }
-                }
-                float meanStateReward = totalStateReward / 16.0f;
+                // Compute counterfactual mean state baseline & optimal target for clean convergence Loss tracking
+                float meanStateReward = ComputeCounterfactualStats(defenseState, out int bestArch, out int bestTact);
 
                 // 3. Mathematical Combat Resolver
                 SimulateCombatOutcome(defenseState, chosenArch, chosenTactic, rnd,
@@ -147,7 +226,8 @@ namespace LlamAcademy.Dinos.AI
                 float normalizedReward = Mathf.Clamp(0.5f + (rawReward - meanStateReward) / 14.0f, 0.02f, 0.98f);
 
                 // 4. Analytical Backpropagation & SGD step
-                float loss = net.TrainStep(defenseState, chosenArch, chosenTactic, normalizedReward, lr: 0.035f);
+                net.TrainStep(defenseState, chosenArch, chosenTactic, normalizedReward, lr: 0.035f);
+                float loss = ComputePolicyConvergenceLoss(net, bestArch, bestTact, normalizedReward);
 
                 float weightNorm = net.ComputeWeightNorm();
                 CurrentLoss = loss;

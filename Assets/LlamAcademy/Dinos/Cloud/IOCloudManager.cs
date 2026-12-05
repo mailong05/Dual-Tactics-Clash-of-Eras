@@ -1022,8 +1022,8 @@ namespace LlamAcademy.Dinos.Cloud
             }
             bool arBannerVisible = !isMainMenuOpen && AR.ARTabletopController.Instance != null && AR.ARTabletopController.Instance.IsARModeActive;
 
-            float width = _isPanelExpanded ? 445f : 390f;
-            float baseHeight = (!string.IsNullOrEmpty(LastTacticalRationale) && !LastTacticalRationale.Contains("standby")) ? 62f : 44f;
+            float width = Mathf.Min(_isPanelExpanded ? 470f : 445f, Mobile.MobileUIHelper.ScreenWidth - 32f);
+            float baseHeight = (!string.IsNullOrEmpty(LastTacticalRationale) && !LastTacticalRationale.Contains("standby")) ? 68f : 50f;
             float height = _isPanelExpanded ? (baseHeight + 250f) : baseHeight;
             float x = isMainMenuOpen ? 16f : (Mobile.MobileUIHelper.ScreenWidth - width) / 2f;
             float y = isMainMenuOpen ? 14f : (arBannerVisible ? 96f : 10f);
@@ -1044,16 +1044,15 @@ namespace LlamAcademy.Dinos.Cloud
                 ? "CONNECTING..."
                 : (IsCloudConnected ? $"ONLINE ({endpointMode})" : "STANDBY (Local AI)");
             string accountBadge = IsLoggedIn ? $" | <color=#38BDF8>👤 {CurrentDisplayName}</color>" : "";
-            GUILayout.Label($"<b>☁ IO CLOUD:</b> <color={statusColor}>{statusText}</color>{accountBadge}", GetCloudStatusStyle());
+            GUILayout.Label($"<b>☁ IO CLOUD:</b> <color={statusColor}>{statusText}</color>{accountBadge}", GetCloudStatusStyle(), GUILayout.ExpandWidth(true));
 
-            GUILayout.FlexibleSpace();
             GUI.enabled = !_isConnecting;
-            if (GUILayout.Button(IsCloudConnected ? "Ping ✓" : "Connect", GUILayout.Width(62), GUILayout.Height(18)))
+            if (GUILayout.Button(IsCloudConnected ? "Ping ✓" : "Connect", GUILayout.Width(58), GUILayout.Height(19)))
             {
                 StartCoroutine(CheckCloudLiveness());
             }
             GUI.enabled = true;
-            if (GUILayout.Button(_isPanelExpanded ? "▴ Ẩn" : "▾ Chi tiết", GUILayout.Width(68), GUILayout.Height(18)))
+            if (GUILayout.Button(_isPanelExpanded ? "▴ Ẩn" : "▾ Chi tiết", GUILayout.Width(66), GUILayout.Height(19)))
             {
                 _isPanelExpanded = !_isPanelExpanded;
                 if (_isPanelExpanded && IsCloudConnected)
