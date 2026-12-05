@@ -10,7 +10,7 @@ namespace LlamAcademy.Dinos.AI
     /// </summary>
     public class OverheadAIStateInspector : MonoBehaviour
     {
-        public static bool ShowOverheadTags = true;
+        public static bool ShowOverheadTags = false;
 
         private Unit.Unit _unit;
         private string _currentStateLabel = "[AI Đang Tính Toán]";
@@ -166,7 +166,7 @@ namespace LlamAcademy.Dinos.AI
 
         private void OnGUI()
         {
-            if (!ShowOverheadTags) return;
+            if (!ShowOverheadTags || !PrehistoricDeveloperMode.IsDeveloperMode) return;
 
             if (_mainCam == null) _mainCam = Camera.main ?? FindAnyObjectByType<Camera>();
             if (_mainCam == null) return;

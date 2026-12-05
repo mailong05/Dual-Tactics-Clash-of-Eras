@@ -77,6 +77,7 @@ namespace LlamAcademy.Dinos.UI
         private void Update()
         {
             if (GUIUtility.keyboardControl != 0) return;
+            if (!PrehistoricDeveloperMode.IsDeveloperMode) return;
 
             // Toggle window via F1 key or backquote `
             if (Keyboard.current != null)
@@ -90,6 +91,11 @@ namespace LlamAcademy.Dinos.UI
 
         public void ToggleWindow()
         {
+            if (!PrehistoricDeveloperMode.IsDeveloperMode)
+            {
+                _IsOpen = false;
+                return;
+            }
             _IsOpen = !_IsOpen;
             if (_IsOpen)
             {
@@ -197,7 +203,7 @@ namespace LlamAcademy.Dinos.UI
 
         private void OnGUI()
         {
-            if (!_IsOpen) return;
+            if (!_IsOpen || !PrehistoricDeveloperMode.IsDeveloperMode) return;
             EnsureStyles();
             Mobile.MobileUIHelper.BeginScaling();
             try

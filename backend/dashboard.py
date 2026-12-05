@@ -454,19 +454,44 @@ def get_dashboard_html() -> str:
                     <input type="number" id="sbBaseHp" value="85" min="1" max="100">
                 </div>
                 <div class="control-group">
-                    <label>Số Tháp Nỏ (Ballistas):</label>
-                    <input type="number" id="sbBallistas" value="2" min="0" max="10">
+                    <label>Chòi Cung Thủ:</label>
+                    <input type="number" id="sbWatchtowers" value="2" min="0" max="20">
                 </div>
                 <div class="control-group">
-                    <label>Số Máy Bắn Đá (Catapults):</label>
-                    <input type="number" id="sbCatapults" value="1" min="0" max="10">
+                    <label>Tháp Nỏ Sát Thương:</label>
+                    <input type="number" id="sbBallistas" value="1" min="0" max="15">
                 </div>
                 <div class="control-group">
-                    <label>Số Tường Chắn (Barricades):</label>
-                    <input type="number" id="sbWalls" value="4" min="0" max="20">
+                    <label>Máy Bắn Đá AoE:</label>
+                    <input type="number" id="sbCatapults" value="1" min="0" max="15">
+                </div>
+                <div class="control-group">
+                    <label>Cột Tạo Sét (Tesla):</label>
+                    <input type="number" id="sbShamans" value="1" min="0" max="15">
+                </div>
+                <div class="control-group">
+                    <label>Tháp Băng / Hắc Ín:</label>
+                    <input type="number" id="sbTarpits" value="1" min="0" max="15">
+                </div>
+                <div class="control-group">
+                    <label>Bẫy Hố Chông:</label>
+                    <input type="number" id="sbSpiketraps" value="1" min="0" max="20">
+                </div>
+                <div class="control-group">
+                    <label>Tường / Rào Cọc Gỗ:</label>
+                    <input type="number" id="sbWalls" value="2" min="0" max="30">
+                </div>
+                <div class="control-group">
+                    <label>Chiến Binh NPC:</label>
+                    <input type="number" id="sbDefenders" value="2" min="0" max="25">
                 </div>
             </div>
-            <button class="btn-predict" onclick="runAiSandboxPrediction()">⚡ Chạy Suy Luận Mạng Nơ-ron AI</button>
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:16px;">
+                <button class="btn-predict" style="margin-top:0;" onclick="runAiSandboxPrediction()">⚡ Chạy Suy Luận Mạng Nơ-ron AI</button>
+                <button class="btn-refresh" style="background:rgba(16,185,129,0.2); border:1px solid rgba(16,185,129,0.45); color:#6EE7B7;" onclick="applySandboxPreset('open')">🟢 Mẫu: Căn Cứ Mở (0 Tường)</button>
+                <button class="btn-refresh" style="background:rgba(168,85,247,0.2); border:1px solid rgba(168,85,247,0.45); color:#D8B4FE;" onclick="applySandboxPreset('tesla_npc')">⚡ Mẫu: Cột Sét + Hắc Ín + NPC</button>
+                <button class="btn-refresh" style="background:rgba(245,158,11,0.2); border:1px solid rgba(245,158,11,0.45); color:#FCD34D;" onclick="applySandboxPreset('fortress')">🛡️ Mẫu: Mê Cung Tường + Bẫy</button>
+            </div>
 
             <div class="prediction-result" id="sandboxResult">
                 <div style="font-weight: 700; color: #38BDF8; font-size: 14px;">🎯 KẾT QUẢ SUY LUẬN TỪ MÁY CHỦ:</div>
@@ -489,6 +514,7 @@ def get_dashboard_html() -> str:
                         <div class="prob-bar-container"><div class="prob-bar-bg"><div class="prob-bar-fill" id="sbFill3" style="background:#F43F5E; width:25%;"></div></div></div>
                     </div>
                 </div>
+                <div style="margin-top: 10px; font-size: 12px; color: #94A3B8;" id="sbRouteBias"></div>
             </div>
         </div>
 
@@ -612,10 +638,10 @@ def get_dashboard_html() -> str:
                     labels: ['Trận 1', 'Trận 2', 'Trận 3', 'Trận 4', 'Trận 5', 'Trận 6'],
                     datasets: [
                         {
-                            label: 'Tháp Cung Thủ',
+                            label: 'Chòi Cung Thủ',
                             data: [2, 3, 3, 4, 4, 5],
                             borderColor: '#38BDF8',
-                            backgroundColor: 'rgba(56, 189, 248, 0.1)',
+                            backgroundColor: 'rgba(56, 189, 248, 0.08)',
                             tension: 0.3,
                             fill: true
                         },
@@ -627,16 +653,44 @@ def get_dashboard_html() -> str:
                             tension: 0.3
                         },
                         {
-                            label: 'Máy Bắn Đá Lan',
+                            label: 'Máy Bắn Đá AoE',
                             data: [0, 0, 1, 1, 2, 2],
                             borderColor: '#EF4444',
                             backgroundColor: 'transparent',
                             tension: 0.3
                         },
                         {
-                            label: 'Bẫy Chông / Đất Sét',
-                            data: [1, 2, 3, 4, 4, 5],
+                            label: 'Cột Tạo Sét (Tesla)',
+                            data: [0, 0, 1, 1, 2, 2],
+                            borderColor: '#A855F7',
+                            backgroundColor: 'transparent',
+                            tension: 0.3
+                        },
+                        {
+                            label: 'Tháp Băng / Hắc Ín',
+                            data: [0, 1, 1, 1, 2, 2],
+                            borderColor: '#06B6D4',
+                            backgroundColor: 'transparent',
+                            tension: 0.3
+                        },
+                        {
+                            label: 'Bẫy Chông',
+                            data: [1, 2, 2, 3, 3, 4],
                             borderColor: '#10B981',
+                            backgroundColor: 'transparent',
+                            tension: 0.3
+                        },
+                        {
+                            label: 'Tường / Rào Cọc Gỗ',
+                            data: [0, 2, 3, 4, 5, 6],
+                            borderColor: '#EC4899',
+                            backgroundColor: 'transparent',
+                            tension: 0.3
+                        },
+                        {
+                            label: 'Chiến Binh NPC',
+                            data: [2, 2, 3, 3, 4, 4],
+                            borderColor: '#EAB308',
                             backgroundColor: 'transparent',
                             tension: 0.3
                         }
@@ -704,14 +758,22 @@ def get_dashboard_html() -> str:
                 const watchtowers = [];
                 const ballistas = [];
                 const catapults = [];
-                const traps = [];
+                const shamans = [];
+                const tarpits = [];
+                const spiketraps = [];
+                const barricades = [];
+                const defenders = [];
 
                 data.recent_logs.slice(0, 10).reverse().forEach((log, idx) => {
-                    labels.push(`Đợt ${log.round || (idx + 1)}`);
+                    labels.push(`#${idx + 1} Đợt ${log.round || (idx + 1)}`);
                     watchtowers.push(log.watchtowers || 0);
                     ballistas.push(log.ballistas || 0);
                     catapults.push(log.catapults || 0);
-                    traps.push((log.spiketraps || 0) + (log.tarpits || 0));
+                    shamans.push(log.shamans || 0);
+                    tarpits.push(log.tarpits || 0);
+                    spiketraps.push(log.spiketraps || 0);
+                    barricades.push(log.barricades || 0);
+                    defenders.push(log.defenders || 0);
                 });
 
                 if (defenseChart && labels.length > 0) {
@@ -719,7 +781,11 @@ def get_dashboard_html() -> str:
                     defenseChart.data.datasets[0].data = watchtowers;
                     defenseChart.data.datasets[1].data = ballistas;
                     defenseChart.data.datasets[2].data = catapults;
-                    defenseChart.data.datasets[3].data = traps;
+                    defenseChart.data.datasets[3].data = shamans;
+                    defenseChart.data.datasets[4].data = tarpits;
+                    defenseChart.data.datasets[5].data = spiketraps;
+                    defenseChart.data.datasets[6].data = barricades;
+                    defenseChart.data.datasets[7].data = defenders;
                     defenseChart.update();
                 }
 
@@ -729,7 +795,7 @@ def get_dashboard_html() -> str:
                     const modeClass = log.game_mode === 'DinoAssault' ? 'badge-assault' : 'badge-td';
                     const modeName = log.game_mode === 'DinoAssault' ? 'Công Thành' : 'Thủ Thành';
                     
-                    const towersDesc = `🏹 ${log.watchtowers || 0} Cung | 🎯 ${log.ballistas || 0} Nỏ | ☄️ ${log.catapults || 0} Pháo | 🪤 ${(log.spiketraps || 0) + (log.tarpits || 0)} Bẫy | 🧱 ${log.barricades || 0} Tường`;
+                    const towersDesc = `🏹 ${log.watchtowers || 0} Cung | 🎯 ${log.ballistas || 0} Nỏ | ☄️ ${log.catapults || 0} Pháo | ⚡ ${log.shamans || 0} Sét | ❄️ ${log.tarpits || 0} Hắc Ín | 🪤 ${log.spiketraps || 0} Chông | 🧱 ${log.barricades || 0} Tường | ⚔️ ${log.defenders || 0} NPC`;
 
                     row.innerHTML = `
                         <td>${d}</td>
@@ -832,13 +898,66 @@ def get_dashboard_html() -> str:
             }
         }
 
+        function applySandboxPreset(type) {
+            if (type === 'open') {
+                document.getElementById('sbWave').value = 4;
+                document.getElementById('sbGold').value = 350;
+                document.getElementById('sbBaseHp').value = 95;
+                document.getElementById('sbWatchtowers').value = 2;
+                document.getElementById('sbBallistas').value = 1;
+                document.getElementById('sbCatapults').value = 0;
+                document.getElementById('sbShamans').value = 0;
+                document.getElementById('sbTarpits').value = 0;
+                document.getElementById('sbSpiketraps').value = 0;
+                document.getElementById('sbWalls').value = 0;
+                document.getElementById('sbDefenders').value = 1;
+            } else if (type === 'tesla_npc') {
+                document.getElementById('sbWave').value = 7;
+                document.getElementById('sbGold').value = 600;
+                document.getElementById('sbBaseHp').value = 80;
+                document.getElementById('sbWatchtowers').value = 1;
+                document.getElementById('sbBallistas').value = 1;
+                document.getElementById('sbCatapults').value = 1;
+                document.getElementById('sbShamans').value = 3;
+                document.getElementById('sbTarpits').value = 3;
+                document.getElementById('sbSpiketraps').value = 1;
+                document.getElementById('sbWalls').value = 1;
+                document.getElementById('sbDefenders').value = 5;
+            } else if (type === 'fortress') {
+                document.getElementById('sbWave').value = 8;
+                document.getElementById('sbGold').value = 900;
+                document.getElementById('sbBaseHp').value = 100;
+                document.getElementById('sbWatchtowers').value = 4;
+                document.getElementById('sbBallistas').value = 2;
+                document.getElementById('sbCatapults').value = 2;
+                document.getElementById('sbShamans').value = 1;
+                document.getElementById('sbTarpits').value = 2;
+                document.getElementById('sbSpiketraps').value = 4;
+                document.getElementById('sbWalls').value = 8;
+                document.getElementById('sbDefenders').value = 4;
+            }
+            runAiSandboxPrediction();
+        }
+
+        function readIntInput(id, fallbackVal) {
+            const el = document.getElementById(id);
+            if (!el) return fallbackVal;
+            const parsed = parseInt(el.value, 10);
+            return isNaN(parsed) ? fallbackVal : Math.max(0, parsed);
+        }
+
         async function runAiSandboxPrediction() {
-            const wave = parseInt(document.getElementById('sbWave').value) || 5;
-            const gold = parseInt(document.getElementById('sbGold').value) || 450;
-            const baseHp = parseInt(document.getElementById('sbBaseHp').value) || 85;
-            const ballistas = parseInt(document.getElementById('sbBallistas').value) || 0;
-            const catapults = parseInt(document.getElementById('sbCatapults').value) || 0;
-            const walls = parseInt(document.getElementById('sbWalls').value) || 0;
+            const wave = Math.max(1, readIntInput('sbWave', 5));
+            const gold = readIntInput('sbGold', 450);
+            const baseHp = Math.min(100, Math.max(1, readIntInput('sbBaseHp', 85)));
+            const watchtowers = readIntInput('sbWatchtowers', 2);
+            const ballistas = readIntInput('sbBallistas', 1);
+            const catapults = readIntInput('sbCatapults', 1);
+            const shamans = readIntInput('sbShamans', 1);
+            const tarpits = readIntInput('sbTarpits', 1);
+            const spiketraps = readIntInput('sbSpiketraps', 1);
+            const walls = readIntInput('sbWalls', 2);
+            const defenders = readIntInput('sbDefenders', 2);
 
             const payload = {
                 player_id: "sandbox_lecturer_demo",
@@ -846,15 +965,16 @@ def get_dashboard_html() -> str:
                 gold: gold,
                 base_hp: baseHp,
                 game_mode: "TowerDefense",
-                watchtowers: 3,
+                watchtowers: watchtowers,
                 ballistas: ballistas,
                 catapults: catapults,
-                shamans: 0,
-                tarpits: 1,
-                spiketraps: 2,
+                shamans: shamans,
+                tarpits: tarpits,
+                spiketraps: spiketraps,
                 barricades: walls,
+                defenders: defenders,
                 avg_survival_sec: 8.5,
-                defense_density: (walls + 2) / 2.0
+                defense_density: (walls + spiketraps + tarpits + shamans + defenders) / 2.0
             };
 
             const box = document.getElementById('sandboxResult');
@@ -871,6 +991,14 @@ def get_dashboard_html() -> str:
                 const pred = await res.json();
 
                 document.getElementById('sbRationale').innerHTML = `<b>Lý lẽ chiến thuật của AI:</b> "${pred.tactical_rationale}" (Quy mô đợt đề xuất: <b>${pred.recommended_wave_size} quái</b>, Điểm sơ hở: <b>${(pred.vulnerability_score * 100).toFixed(0)}%</b>)`;
+                const rb = pred.route_bias || {};
+                const rN = Math.round((Number(rb.North_Canyon) || 0.34) * 100);
+                const rE = Math.round((Number(rb.East_Flank) || 0.33) * 100);
+                const rW = Math.max(0, 100 - rN - rE);
+                const rbEl = document.getElementById('sbRouteBias');
+                if (rbEl) {
+                    rbEl.innerHTML = `<b>Phân bổ hướng đột kích đề xuất:</b> Trung lộ <b>${rN}%</b> | Cánh Đông <b>${rE}%</b> | Cánh Tây <b>${rW}%</b>`;
+                }
 
                 const aw = pred.archetype_weights || {};
                 let p0, p1, p2, p3;

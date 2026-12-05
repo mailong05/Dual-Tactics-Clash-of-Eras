@@ -4111,7 +4111,8 @@ namespace LlamAcademy.Dinos.RoundManagement
             else if (_CurrentPhase == PrehistoricWavePhase.TacticalCountdown)
             {
                 int sec = Mathf.Max(1, Mathf.CeilToInt(_TacticalCountdownRemaining));
-                GUILayout.Label($"<color=#FFD700>⏳ Xuất trận sau: <b>{sec}s</b> (AI đang thiết lập chiến thuật)</color>");
+                string suffix = AI.PrehistoricDeveloperMode.IsDeveloperMode ? " (AI đang thiết lập chiến thuật)" : "";
+                GUILayout.Label($"<color=#FFD700>⏳ Xuất trận sau: <b>{sec}s</b>{suffix}</color>");
             }
             else
             {
@@ -4157,7 +4158,8 @@ namespace LlamAcademy.Dinos.RoundManagement
 
                 int sec = Mathf.Max(1, Mathf.CeilToInt(_TacticalCountdownRemaining));
                 GUI.backgroundColor = new Color(0.95f, 0.65f, 0.1f, 0.95f);
-                GUI.Box(cdRect, $"<b><size=12><color=white>⏳ XUẤT TRẬN: {sec}s\n<size=10><color=#FFF8DC>AI đang khóa chiến thuật</color></size></color></size></b>");
+                string subText = AI.PrehistoricDeveloperMode.IsDeveloperMode ? "AI đang khóa chiến thuật" : "Chuẩn bị nghênh chiến";
+                GUI.Box(cdRect, $"<b><size=12><color=white>⏳ XUẤT TRẬN: {sec}s\n<size=10><color=#FFF8DC>{subText}</color></size></color></size></b>");
                 GUI.backgroundColor = Color.white;
                 currentY += boxHeight + 6f;
             }
@@ -4173,34 +4175,37 @@ namespace LlamAcademy.Dinos.RoundManagement
                 currentY += boxHeight + 6f;
             }
 
-            // 2. Nút Bật/Tắt AI Director (Explainable AI Monitor)
+            // 2. Các nút Explainable AI [F1] & Heatmap [H] chỉ hiện ở Chế độ Giảng viên / Developer
             float btnH = 28f;
-            Rect aiRect = new Rect(x, currentY, dockWidth, btnH);
-            Mobile.MobileUIHelper.RegisterUIRect(aiRect);
-
-            bool isAiOpen = UI.PrehistoricNeuralMonitorUI.Instance != null && UI.PrehistoricNeuralMonitorUI.Instance.IsOpen;
-            GUI.backgroundColor = isAiOpen ? new Color(0.2f, 0.9f, 0.6f, 0.95f) : new Color(0.12f, 0.28f, 0.36f, 0.88f);
-
-            string aiLabel = isAiOpen ? "<b>🧠 AI Monitor: [BẬT]</b>" : "<b>🧠 AI Director [F1]</b>";
-            if (GUI.Button(aiRect, aiLabel))
+            if (AI.PrehistoricDeveloperMode.IsDeveloperMode)
             {
-                UI.PrehistoricNeuralMonitorUI.Instance?.ToggleWindow();
+                Rect aiRect = new Rect(x, currentY, dockWidth, btnH);
+                Mobile.MobileUIHelper.RegisterUIRect(aiRect);
+
+                bool isAiOpen = UI.PrehistoricNeuralMonitorUI.Instance != null && UI.PrehistoricNeuralMonitorUI.Instance.IsOpen;
+                GUI.backgroundColor = isAiOpen ? new Color(0.2f, 0.9f, 0.6f, 0.95f) : new Color(0.12f, 0.28f, 0.36f, 0.88f);
+
+                string aiLabel = isAiOpen ? "<b>🧠 AI Monitor: [BẬT]</b>" : "<b>🧠 AI Director [F1]</b>";
+                if (GUI.Button(aiRect, aiLabel))
+                {
+                    UI.PrehistoricNeuralMonitorUI.Instance?.ToggleWindow();
+                }
+                currentY += btnH + 6f;
+
+                // 2.5 Nút Bật/Tắt Bản Đồ Đe Dọa (Threat Heatmap A*)
+                Rect heatmapRect = new Rect(x, currentY, dockWidth, btnH);
+                Mobile.MobileUIHelper.RegisterUIRect(heatmapRect);
+
+                bool isHeatmapOpen = AI.ThreatHeatmapVisualizer.Instance != null && AI.ThreatHeatmapVisualizer.Instance.IsHeatmapVisible;
+                GUI.backgroundColor = isHeatmapOpen ? new Color(0.1f, 0.95f, 0.5f, 0.95f) : new Color(0.15f, 0.35f, 0.55f, 0.88f);
+
+                string heatmapLabel = isHeatmapOpen ? "<b>🗺️ HEATMAP [H]: BẬT</b>" : "<b>🗺️ HEATMAP [H]</b>";
+                if (GUI.Button(heatmapRect, heatmapLabel))
+                {
+                    AI.ThreatHeatmapVisualizer.Instance?.ToggleHeatmap();
+                }
+                currentY += btnH + 6f;
             }
-            currentY += btnH + 6f;
-
-            // 2.5 Nút Bật/Tắt Bản Đồ Đe Dọa (Threat Heatmap A*)
-            Rect heatmapRect = new Rect(x, currentY, dockWidth, btnH);
-            Mobile.MobileUIHelper.RegisterUIRect(heatmapRect);
-
-            bool isHeatmapOpen = AI.ThreatHeatmapVisualizer.Instance != null && AI.ThreatHeatmapVisualizer.Instance.IsHeatmapVisible;
-            GUI.backgroundColor = isHeatmapOpen ? new Color(0.1f, 0.95f, 0.5f, 0.95f) : new Color(0.15f, 0.35f, 0.55f, 0.88f);
-
-            string heatmapLabel = isHeatmapOpen ? "<b>🗺️ HEATMAP [H]: BẬT</b>" : "<b>🗺️ HEATMAP [H]</b>";
-            if (GUI.Button(heatmapRect, heatmapLabel))
-            {
-                AI.ThreatHeatmapVisualizer.Instance?.ToggleHeatmap();
-            }
-            currentY += btnH + 6f;
 
             // 3. Nút Chuyển Đổi Chế Độ AR Tabletop
             Rect arRect = new Rect(x, currentY, dockWidth, btnH);
@@ -4315,9 +4320,14 @@ namespace LlamAcademy.Dinos.RoundManagement
                 ? AI.ThreatAwarePathfinding.Instance.StrategyDescription
                 : "Phân tích ma trận bố phòng";
 
+            bool isDev = AI.PrehistoricDeveloperMode.IsDeveloperMode;
             string line1 = $"<b><color=#FFD700>⏳ CHIẾN ĐẤU BẮT ĐẦU SAU {sec} GIÂY ĐẾM NGƯỢC ⏳</color></b>";
-            string line2 = $"<color=#00FFFF>🧠 AI DIRECTOR: <b>{strat}</b></color>";
-            string line3 = "<color=#E2E8F0>🔒 Đã khóa đặt công trình - Mạng nơ-ron đã lập kế hoạch tác chiến cho bầy khủng long!</color>";
+            string line2 = isDev
+                ? $"<color=#00FFFF>🧠 AI DIRECTOR: <b>{strat}</b></color>"
+                : $"<color=#55FFAA>🔭 <b>TRINH SÁT LÀNG (ĐỢT {_CurrentWave}):</b> Đàn khủng long đang tập kết tiến công!</color>";
+            string line3 = isDev
+                ? "<color=#E2E8F0>🔒 Đã khóa đặt công trình - Mạng nơ-ron đã lập kế hoạch tác chiến cho bầy khủng long!</color>"
+                : "<color=#E2E8F0>🔒 Đã khóa đặt công trình - Các chiến binh bộ lạc sẵn sàng nghênh chiến!</color>";
 
             float h1 = headerStyle.CalcHeight(new GUIContent(line1), contentW);
             float h2 = stratStyle.CalcHeight(new GUIContent(line2), contentW);

@@ -207,6 +207,7 @@ class GameTelemetry(BaseModel):
     tarpits: int = 0
     spiketraps: int = 0
     barricades: int = 0
+    defenders: int = 0
     avg_survival_sec: float = 8.0
     defense_density: float = 1.0
 

@@ -761,28 +761,30 @@ namespace LlamAcademy.Dinos.RoundManagement
             float dockY = 208f;
             float btnH = 28f;
 
-            // Nút Bật/Tắt AI Director
-            Rect aiRect = new Rect(rightX, dockY, dockWidth, btnH);
-            Mobile.MobileUIHelper.RegisterUIRect(aiRect);
-            bool isAiOpen = UI.PrehistoricNeuralMonitorUI.Instance != null && UI.PrehistoricNeuralMonitorUI.Instance.IsOpen;
-            GUI.backgroundColor = isAiOpen ? new Color(0.2f, 0.9f, 0.6f, 0.95f) : new Color(0.12f, 0.28f, 0.36f, 0.88f);
-            if (GUI.Button(aiRect, isAiOpen ? "<b>🧠 AI Monitor: [BẬT]</b>" : "<b>🧠 AI Director [F1]</b>"))
+            // Nút Bật/Tắt AI Director & Heatmap (Chỉ hiển thị trong Chế độ Giảng viên / Developer XAI)
+            if (AI.PrehistoricDeveloperMode.IsDeveloperMode)
             {
-                UI.PrehistoricNeuralMonitorUI.Instance?.ToggleWindow();
-            }
-            dockY += btnH + 6f;
+                Rect aiRect = new Rect(rightX, dockY, dockWidth, btnH);
+                Mobile.MobileUIHelper.RegisterUIRect(aiRect);
+                bool isAiOpen = UI.PrehistoricNeuralMonitorUI.Instance != null && UI.PrehistoricNeuralMonitorUI.Instance.IsOpen;
+                GUI.backgroundColor = isAiOpen ? new Color(0.2f, 0.9f, 0.6f, 0.95f) : new Color(0.12f, 0.28f, 0.36f, 0.88f);
+                if (GUI.Button(aiRect, isAiOpen ? "<b>🧠 AI Monitor: [BẬT]</b>" : "<b>🧠 AI Director [F1]</b>"))
+                {
+                    UI.PrehistoricNeuralMonitorUI.Instance?.ToggleWindow();
+                }
+                dockY += btnH + 6f;
 
-            // Nút Bật/Tắt Bản Đồ Đe Dọa (Threat Heatmap A*)
-            Rect hmRect = new Rect(rightX, dockY, dockWidth, btnH);
-            Mobile.MobileUIHelper.RegisterUIRect(hmRect);
-            bool isHmOpen = AI.ThreatHeatmapVisualizer.Instance != null && AI.ThreatHeatmapVisualizer.Instance.IsHeatmapVisible;
-            GUI.backgroundColor = isHmOpen ? new Color(0.1f, 0.95f, 0.5f, 0.95f) : new Color(0.15f, 0.35f, 0.55f, 0.88f);
-            if (GUI.Button(hmRect, isHmOpen ? "<b>🗺️ HEATMAP: BẬT</b>" : "<b>🗺️ HEATMAP [H]</b>"))
-            {
-                AI.ThreatHeatmapVisualizer.Instance?.ToggleHeatmap();
-                Audio.PrehistoricAudioManager.Instance?.PlayButtonClick();
+                Rect hmRect = new Rect(rightX, dockY, dockWidth, btnH);
+                Mobile.MobileUIHelper.RegisterUIRect(hmRect);
+                bool isHmOpen = AI.ThreatHeatmapVisualizer.Instance != null && AI.ThreatHeatmapVisualizer.Instance.IsHeatmapVisible;
+                GUI.backgroundColor = isHmOpen ? new Color(0.1f, 0.95f, 0.5f, 0.95f) : new Color(0.15f, 0.35f, 0.55f, 0.88f);
+                if (GUI.Button(hmRect, isHmOpen ? "<b>🗺️ HEATMAP: BẬT</b>" : "<b>🗺️ HEATMAP [H]</b>"))
+                {
+                    AI.ThreatHeatmapVisualizer.Instance?.ToggleHeatmap();
+                    Audio.PrehistoricAudioManager.Instance?.PlayButtonClick();
+                }
+                dockY += btnH + 6f;
             }
-            dockY += btnH + 6f;
 
             // Nút Chuyển Đổi Chế Độ AR
             Rect arRect = new Rect(rightX, dockY, dockWidth, btnH);
