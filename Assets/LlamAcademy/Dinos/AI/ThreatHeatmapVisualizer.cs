@@ -506,13 +506,17 @@ namespace LlamAcademy.Dinos.AI
             {
                 if (isAssaultMode)
                 {
-                    List<Vector3> leftFlanker = ThreatAwarePathfinding.Instance.FindThreatAwarePath(new Vector3(-8f, 0f, spawnPos.z), basePos, DinoAISpeciesType.VelociraptorFlanker);
+                    // Camera Công Thành nhìn về -Z: +X là Cánh Trái màn hình (Xanh Lam), -X là Cánh Phải màn hình (Vàng Sáng)
+                    List<Vector3> leftFlanker = ThreatAwarePathfinding.Instance.FindThreatAwarePath(
+                        new Vector3(9f, 0f, spawnPos.z), basePos, DinoAISpeciesType.VelociraptorFlanker, FlankLaneConstraint.PositiveXWing);
                     DrawLinePath(_flankerLineLeft, leftFlanker, 0.40f);
 
-                    List<Vector3> rightFlanker = ThreatAwarePathfinding.Instance.FindThreatAwarePath(new Vector3(8f, 0f, spawnPos.z), basePos, DinoAISpeciesType.VelociraptorFlanker);
+                    List<Vector3> rightFlanker = ThreatAwarePathfinding.Instance.FindThreatAwarePath(
+                        new Vector3(-9f, 0f, spawnPos.z), basePos, DinoAISpeciesType.VelociraptorFlanker, FlankLaneConstraint.NegativeXWing);
                     DrawLinePath(_flankerLine, rightFlanker, 0.40f);
 
-                    List<Vector3> tankerPath = ThreatAwarePathfinding.Instance.FindThreatAwarePath(new Vector3(0f, 0f, spawnPos.z), basePos, DinoAISpeciesType.AnkylosaurusTanker);
+                    List<Vector3> tankerPath = ThreatAwarePathfinding.Instance.FindThreatAwarePath(
+                        new Vector3(0f, 0f, spawnPos.z), basePos, DinoAISpeciesType.AnkylosaurusTanker, FlankLaneConstraint.CenterCorridor);
                     DrawLinePath(_tankerLine, tankerPath, 0.50f);
                 }
                 else

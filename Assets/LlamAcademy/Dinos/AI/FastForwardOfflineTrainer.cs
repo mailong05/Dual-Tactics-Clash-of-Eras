@@ -86,6 +86,11 @@ namespace LlamAcademy.Dinos.AI
         public void StartFastForwardTraining(int episodes = DEFAULT_EPISODES)
         {
             if (IsTraining) return;
+            if (PrehistoricNeuralDirector.Instance != null && PrehistoricNeuralDirector.Instance.TacticsNet != null)
+            {
+                // Reset to He initialization before running live 500-episode demo so Loss visibly descends from ~1.4
+                PrehistoricNeuralDirector.Instance.TacticsNet.ResetToHeInitialization();
+            }
             StartCoroutine(TrainEpisodesRoutine(episodes));
         }
 
@@ -117,20 +122,32 @@ namespace LlamAcademy.Dinos.AI
                 // 2. Forward pass through PrehistoricTacticsNet
                 net.Forward(defenseState, out float[] archProbs, out float[] tactProbs, out float valueEstimate);
 
-                // Sample action using epsilon-greedy exploration (epsilon decays from 0.35 -> 0.05)
-                float epsilon = Mathf.Lerp(0.35f, 0.05f, (float)ep / targetEpisodes);
+                // Sample action using epsilon-greedy exploration (epsilon decays from 0.40 -> 0.08)
+                float epsilon = Mathf.Lerp(0.40f, 0.08f, (float)ep / targetEpisodes);
                 int chosenArch = SampleActionWithEpsilon(archProbs, epsilon, rnd);
                 int chosenTactic = SampleActionWithEpsilon(tactProbs, epsilon, rnd);
 
+                // Compute counterfactual mean state baseline so suboptimal actions receive negative advantage
+                float totalStateReward = 0f;
+                for (int a = 0; a < 4; a++)
+                {
+                    for (int t = 0; t < 4; t++)
+                    {
+                        SimulateCombatOutcome(defenseState, a, t, null, out _, out _, out _, out _, out float cfReward);
+                        totalStateReward += cfReward;
+                    }
+                }
+                float meanStateReward = totalStateReward / 16.0f;
+
                 // 3. Mathematical Combat Resolver
-                SimulateCombatOutcome(defenseState, chosenArch, chosenTactic, rnd, 
+                SimulateCombatOutcome(defenseState, chosenArch, chosenTactic, rnd,
                     out float damageToBase, out int wallsBreached, out int towersDestroyed, out float resourceLoss, out float rawReward);
 
-                // Normalize reward to [-1, 1] for stable gradient descent
-                float normalizedReward = Mathf.Clamp(rawReward / 25.0f, -1.0f, 1.0f);
+                // Center reward around 0.5 using counterfactual state baseline (prevents single-class bias)
+                float normalizedReward = Mathf.Clamp(0.5f + (rawReward - meanStateReward) / 14.0f, 0.02f, 0.98f);
 
                 // 4. Analytical Backpropagation & SGD step
-                float loss = net.TrainStep(defenseState, chosenArch, chosenTactic, normalizedReward, lr: 0.012f);
+                float loss = net.TrainStep(defenseState, chosenArch, chosenTactic, normalizedReward, lr: 0.035f);
 
                 float weightNorm = net.ComputeWeightNorm();
                 CurrentLoss = loss;
@@ -167,11 +184,22 @@ namespace LlamAcademy.Dinos.AI
             string weightsPath = GetPretrainedWeightsPath();
             net.SaveWeights(weightsPath);
 
-            // Also copy to Assets folder if in editor
+            // Also update bundled asset & StreamingAssets if writable (Editor)
+#if UNITY_EDITOR
             string projectAssetPath = Path.Combine(Application.dataPath, "LlamAcademy", "Dinos", "AI", "pretrained_tactics_weights.json");
             net.SaveWeights(projectAssetPath);
+            string streamingAssetPath = Path.Combine(Application.streamingAssetsPath, "pretrained_tactics_weights.json");
+            net.SaveWeights(streamingAssetPath);
+#endif
 
-            // 6. Automatically export CSV
+            // 6. Refresh live XAI inference panel immediately & export CSV
+            if (PrehistoricNeuralDirector.Instance != null)
+            {
+                int activeWave = RoundManagement.PrehistoricGameplayManager.Instance != null
+                    ? Mathf.Max(1, RoundManagement.PrehistoricGameplayManager.Instance.CurrentWave)
+                    : 1;
+                PrehistoricNeuralDirector.Instance.Predict(activeWave);
+            }
             ExportTrainingLogToCSV();
 
             IsTraining = false;
@@ -185,21 +213,29 @@ namespace LlamAcademy.Dinos.AI
         {
             float[] s = new float[16];
 
-            // Archetype of player layout (0 = Pure Archer, 1 = AoE Heavy, 2 = Heavy Maze, 3 = Flank Asymmetry, 4 = Balanced)
-            int layoutType = rnd.Next(5);
+            // Archetype of player layout (0 = Pure Archer 0-Wall, 1 = AoE Heavy, 2 = Heavy Maze, 3 = Flank Asymmetry, 4 = Balanced, 5 = Bare Open Base 0-Wall)
+            int layoutType = rnd.Next(6);
+
+            // Default defense metrics
+            s[0] = (float)(0.2 + rnd.NextDouble() * 0.7);            // Gold
+            s[1] = (float)(0.4 + rnd.NextDouble() * 0.6);            // Base HP
+            s[2] = Mathf.Clamp01((float)episode / DEFAULT_EPISODES); // Wave progression
+            s[8] = (float)(rnd.NextDouble() * 0.5);                  // Ground Traps
+            s[10] = (float)(0.3 + rnd.NextDouble() * 0.6);           // DPS density
+            s[11] = (float)(0.3 + rnd.NextDouble() * 0.5);           // Player Skill Rating
 
             // Canonical 16-feature vector indices aligned with PrehistoricNeuralDirector:
             // 0: Gold, 1: BaseHP, 2: Wave, 3: Archer, 4: Ballista, 5: Catapult, 6: Tesla, 7: Frost,
             // 8: Traps, 9: Walls, 10: DPS, 11: Skill, 12: Left, 13: Right, 14: Center, 15: Chokepoints
             switch (layoutType)
             {
-                case 0: // Archer Ranged Heavy (Single Target)
-                    s[3] = (float)(0.6 + rnd.NextDouble() * 0.4); // High archer
-                    s[4] = (float)(rnd.NextDouble() * 0.2);        // Low ballista
-                    s[5] = 0.05f;                                  // Low catapult
-                    s[6] = 0.05f;                                  // Low tesla
-                    s[7] = 0.1f;                                   // Low frost
-                    s[9] = 0.08f;                                  // Low walls
+                case 0: // Archer Ranged Heavy (0 Walls / Light Outpost)
+                    s[3] = (float)(0.5 + rnd.NextDouble() * 0.5); // High archer
+                    s[4] = (float)(rnd.NextDouble() * 0.15);       // Low ballista
+                    s[5] = 0.0f;                                   // No catapult
+                    s[6] = 0.0f;                                   // No tesla
+                    s[7] = 0.05f;
+                    s[9] = 0.0f;                                   // 0 player walls
                     s[12] = 0.33f; s[13] = 0.33f; s[14] = 0.34f;
                     break;
                 case 1: // Splash / AoE Heavy (Catapults + Tesla)
@@ -217,7 +253,7 @@ namespace LlamAcademy.Dinos.AI
                     s[5] = 0.3f;
                     s[6] = 0.2f;
                     s[7] = 0.3f;
-                    s[9] = (float)(0.65 + rnd.NextDouble() * 0.35); // Very high wall density
+                    s[9] = (float)(0.60 + rnd.NextDouble() * 0.40); // Very high wall density
                     s[15] = (float)(0.6 + rnd.NextDouble() * 0.4);   // High maze chokepoints
                     s[12] = 0.33f; s[13] = 0.33f; s[14] = 0.34f;
                     break;
@@ -236,18 +272,24 @@ namespace LlamAcademy.Dinos.AI
                     s[5] = (float)(0.2 + rnd.NextDouble() * 0.3);
                     s[6] = (float)(0.2 + rnd.NextDouble() * 0.3);
                     s[7] = (float)(0.2 + rnd.NextDouble() * 0.3);
-                    s[9] = (float)(0.3 + rnd.NextDouble() * 0.4);
+                    s[9] = (float)(0.35 + rnd.NextDouble() * 0.4);
                     s[12] = 0.33f; s[13] = 0.33f; s[14] = 0.34f;
+                    break;
+                case 5: // Completely Open / Bare Base (0 Walls, 0-1 Towers)
+                    s[3] = (float)(rnd.NextDouble() * 0.15);
+                    s[4] = 0f;
+                    s[5] = 0f;
+                    s[6] = 0f;
+                    s[7] = 0f;
+                    s[8] = 0f;
+                    s[9] = 0f;  // 0 walls!
+                    s[10] = (float)(rnd.NextDouble() * 0.15); // Very low DPS
+                    s[12] = 0f; s[13] = 0f; s[14] = 0f;
+                    s[15] = 0f;
                     break;
             }
 
-            s[0] = (float)(0.2 + rnd.NextDouble() * 0.7);            // Gold
-            s[1] = (float)(0.4 + rnd.NextDouble() * 0.6);            // Base HP
-            s[2] = Mathf.Clamp01((float)episode / DEFAULT_EPISODES); // Wave progression
-            s[8] = (float)(rnd.NextDouble() * 0.5);                  // Ground Traps
-            s[10] = (float)(0.3 + rnd.NextDouble() * 0.6);           // DPS density
-            s[11] = (float)(0.3 + rnd.NextDouble() * 0.5);           // Player Skill Rating
-            if (s[15] < 0.01f) s[15] = Mathf.Clamp01(s[9] * 0.8f);  // Maze chokepoints
+            if (s[15] < 0.01f && s[9] > 0.01f) s[15] = Mathf.Clamp01(s[9] * 0.8f);  // Maze chokepoints
 
             return s;
         }
@@ -289,10 +331,11 @@ namespace LlamAcademy.Dinos.AI
             float leftFlank = s[12];
             float rightFlank = s[13];
 
-            damageToBase = 0.2f;
+            float jitter = rnd != null ? (float)(rnd.NextDouble() * 0.12) : 0.06f;
+            damageToBase = 0.25f;
             wallsBreached = 0;
             towersDestroyed = 0;
-            resourceLoss = 1.0f;
+            resourceLoss = 1.2f;
 
             // Archetype Performance:
             // 0: Velociraptor (Runner/Swarm)
@@ -300,106 +343,145 @@ namespace LlamAcademy.Dinos.AI
             // 2: Ankylosaurus (Siege Tanker)
             // 3: T-Rex (Apex Boss)
 
-            // Counter Logic:
-            if (arch == 0) // Velociraptor Swarm
+            // Counter Logic (normalized peak payoffs prevent Ankylosaurus from monopolizing rewards):
+            if (arch == 0) // Velociraptor Swarm (Fast + Evasion)
             {
                 if (catapultRatio > 0.35f || teslaRatio > 0.35f)
                 {
-                    // Splash destroys raptor swarms
-                    damageToBase = (float)(0.05 + rnd.NextDouble() * 0.15);
-                    resourceLoss = 2.5f;
+                    damageToBase = 0.08f + jitter;
+                    resourceLoss = 2.6f;
+                }
+                else if (wallDensity <= 0.12f)
+                {
+                    // Open road with 0/few walls: fast Velociraptor swarm rushes straight to base & dodges arrows!
+                    damageToBase = 0.84f + jitter;
+                    towersDestroyed = 2;
+                    resourceLoss = 0.3f;
                 }
                 else if (archerRatio > 0.4f)
                 {
-                    // Single target archers overwhelmed by swarm numbers!
-                    damageToBase = (float)(0.65 + rnd.NextDouble() * 0.30);
-                    towersDestroyed = rnd.Next(2, 4);
+                    damageToBase = 0.68f + jitter;
+                    towersDestroyed = 2;
                     resourceLoss = 0.8f;
                 }
                 else if (wallDensity > 0.4f && tactic != 1)
                 {
-                    // Thick walls block raptors without breach
-                    damageToBase = (float)(0.1 + rnd.NextDouble() * 0.15);
-                    resourceLoss = 1.8f;
+                    damageToBase = 0.12f + jitter;
+                    resourceLoss = 2.2f;
                 }
                 else
                 {
-                    damageToBase = (float)(0.4 + rnd.NextDouble() * 0.3);
+                    damageToBase = 0.45f + jitter;
+                    resourceLoss = 1.1f;
                 }
             }
             else if (arch == 1) // Pterodactyl Aerial
             {
-                if (wallDensity > 0.3f)
+                if (wallDensity > 0.3f || catapultRatio > 0.35f || teslaRatio > 0.35f)
                 {
-                    // Bypasses walls 100%!
-                    damageToBase = (float)(0.70 + rnd.NextDouble() * 0.25);
+                    // Bypasses walls & ground traps
+                    damageToBase = 0.78f + jitter;
+                    towersDestroyed = 1;
+                    resourceLoss = 0.7f;
+                }
+                else
+                {
+                    damageToBase = 0.42f + jitter;
+                    resourceLoss = 1.6f;
                 }
                 if (archerRatio > 0.5f || ballistaRatio > 0.4f)
                 {
-                    // Anti-air focus damages flyers
                     damageToBase *= 0.6f;
-                    resourceLoss = 2.0f;
+                    resourceLoss = 2.2f;
                 }
             }
             else if (arch == 2) // Ankylosaurus Tanker
             {
-                if (wallDensity > 0.25f || tactic == 2) // Siege breach
+                if (wallDensity <= 0.12f)
                 {
-                    wallsBreached = rnd.Next(2, 5);
-                    damageToBase = (float)(0.55 + rnd.NextDouble() * 0.35);
-                    towersDestroyed = rnd.Next(1, 3);
+                    // No walls on map! Slow tank gets kited over open ground with zero walls to breach.
+                    wallsBreached = 0;
+                    towersDestroyed = 0;
+                    damageToBase = 0.22f + jitter;
+                    resourceLoss = 2.8f;
                 }
+                else if (wallDensity > 0.40f) // Heavy walls present -> Siege breach!
+                {
+                    wallsBreached = 3;
+                    damageToBase = 0.65f + jitter;
+                    towersDestroyed = 1;
+                    resourceLoss = 1.2f;
+                }
+                else if (catapultRatio > 0.35f || teslaRatio > 0.35f)
+                {
+                    wallsBreached = 1;
+                    damageToBase = 0.62f + jitter;
+                    towersDestroyed = 2;
+                    resourceLoss = 1.0f;
+                }
+                else
+                {
+                    wallsBreached = 1;
+                    damageToBase = 0.42f + jitter;
+                    resourceLoss = 1.8f;
+                }
+
                 if (ballistaRatio > 0.4f)
                 {
-                    // Armor piercer counters tanker
                     damageToBase *= 0.5f;
-                    resourceLoss = 2.2f;
+                    resourceLoss = 2.5f;
                 }
             }
             else if (arch == 3) // T-Rex Apex (Boss)
             {
-                // High risk, high reward (heavy resource cost 100 meat)
                 float waveProgression = s[2];
-                resourceLoss = 4.2f;
-                if (waveProgression < 0.60f)
+                resourceLoss = 4.0f;
+                if (waveProgression < 0.60f || wallDensity <= 0.10f)
                 {
-                    // Premature boss deployment penalty before wave 7-8
-                    damageToBase = 0.15f;
-                    resourceLoss = 6.0f;
+                    damageToBase = 0.20f;
+                    resourceLoss = 5.5f;
                 }
                 else
                 {
-                    damageToBase = (float)(0.60 + rnd.NextDouble() * 0.35);
-                    wallsBreached = rnd.Next(1, 4);
-                    towersDestroyed = rnd.Next(2, 4);
+                    damageToBase = 0.75f + jitter;
+                    wallsBreached = wallDensity > 0.15f ? 2 : 0;
+                    towersDestroyed = 2;
 
                     if (ballistaRatio > 0.35f && frostRatio > 0.25f)
                     {
-                        // Slow + Pierce halts T-Rex
                         damageToBase *= 0.45f;
                         resourceLoss = 6.5f;
                     }
                 }
             }
 
-            // Tactic Modifiers:
-            // 1: Pincer Flank (Exploits asymmetric defense)
+            // Tactic Synergy Modifiers:
+            float tacticBonus = 0f;
+            if (tactic == 0 && wallDensity <= 0.15f && arch == 0)
+            {
+                damageToBase = Mathf.Clamp01(damageToBase + 0.15f);
+                tacticBonus = 2.5f;
+            }
             if (tactic == 1 && Mathf.Abs(leftFlank - rightFlank) > 0.3f)
             {
-                damageToBase += 0.25f; // Rushed the weak flank
-                damageToBase = Mathf.Clamp01(damageToBase);
+                damageToBase = Mathf.Clamp01(damageToBase + 0.28f);
+                towersDestroyed += 1;
+                tacticBonus = 2.5f;
             }
-            // 2: Siege Breach
-            if (tactic == 2 && wallDensity > 0.25f)
+            if (tactic == 2 && wallDensity > 0.25f && arch == 2)
             {
-                wallsBreached += 2;
-                damageToBase += 0.15f;
-                damageToBase = Mathf.Clamp01(damageToBase);
+                wallsBreached += 1;
+                damageToBase = Mathf.Clamp01(damageToBase + 0.15f);
+                tacticBonus = 2.5f;
+            }
+            if (tactic == 3 && arch == 1 && (catapultRatio > 0.35f || wallDensity > 0.30f))
+            {
+                damageToBase = Mathf.Clamp01(damageToBase + 0.15f);
+                tacticBonus = 2.5f;
             }
 
-            // Reward Formula:
-            // R = +10 * DamageToBase + 5 * WallsBreached - 2 * ResourceLoss + 8 * TowersDestroyed
-            reward = 10f * damageToBase + 5f * wallsBreached - 2f * resourceLoss + 8f * towersDestroyed;
+            // Balanced Reward Formula:
+            reward = 12f * damageToBase + 2.5f * wallsBreached - 2f * resourceLoss + 4f * towersDestroyed + tacticBonus;
         }
 
         private static string GetArchName(int idx)

@@ -1370,6 +1370,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             AssaultPhase = PrehistoricAssaultPhase.Setup;
             if (RoundManager.Instance != null)
             {
+                RoundManager.Instance.SetCurrentRound(AssaultLevel);
                 RoundManager.Instance.State = GameState.Setup;
             }
 
@@ -1473,6 +1474,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             AssaultPhase = PrehistoricAssaultPhase.Setup;
             if (RoundManager.Instance != null)
             {
+                RoundManager.Instance.SetCurrentRound(AssaultLevel);
                 RoundManager.Instance.State = GameState.Setup;
             }
 
@@ -1513,6 +1515,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             AssaultPhase = PrehistoricAssaultPhase.Setup;
             if (RoundManager.Instance != null)
             {
+                RoundManager.Instance.SetCurrentRound(AssaultLevel);
                 RoundManager.Instance.State = GameState.Setup;
             }
 
@@ -1583,6 +1586,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             AssaultPhase = PrehistoricAssaultPhase.Setup;
             if (RoundManager.Instance != null)
             {
+                RoundManager.Instance.SetCurrentRound(AssaultLevel);
                 RoundManager.Instance.State = GameState.Setup;
             }
 
@@ -1650,6 +1654,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             AssaultPhase = PrehistoricAssaultPhase.Setup;
             if (RoundManager.Instance != null)
             {
+                RoundManager.Instance.SetCurrentRound(AssaultLevel);
                 RoundManager.Instance.State = GameState.Setup;
             }
 

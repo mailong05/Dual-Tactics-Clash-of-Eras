@@ -416,12 +416,30 @@ namespace LlamAcademy.Dinos.AI
                 gameObject.AddComponent<FastForwardOfflineTrainer>();
             }
 
-            // Load pre-trained neural network weights if available
+            // Load pre-trained neural network weights if available, guarding against collapsed legacy caches
             string weightsPath = System.IO.Path.Combine(Application.persistentDataPath, "pretrained_tactics_weights.json");
-            if (!TacticsNet.LoadWeights(weightsPath))
+            bool loadedSane = TacticsNet.LoadWeights(weightsPath) && TacticsNet.IsSaneForZeroWalls();
+            if (!loadedSane)
             {
+                string streamingWeights = System.IO.Path.Combine(Application.streamingAssetsPath, "pretrained_tactics_weights.json");
                 string assetWeights = System.IO.Path.Combine(Application.dataPath, "LlamAcademy", "Dinos", "AI", "pretrained_tactics_weights.json");
-                TacticsNet.LoadWeights(assetWeights);
+
+                if (TacticsNet.LoadWeights(streamingWeights) && TacticsNet.IsSaneForZeroWalls())
+                {
+                    TacticsNet.SaveWeights(weightsPath);
+                    loadedSane = true;
+                }
+                else if (TacticsNet.LoadWeights(assetWeights) && TacticsNet.IsSaneForZeroWalls())
+                {
+                    TacticsNet.SaveWeights(weightsPath);
+                    loadedSane = true;
+                }
+
+                if (!loadedSane)
+                {
+                    UnityEngine.Debug.LogWarning("[PrehistoricNeuralDirector] Pretrained weights collapsed on 0-wall sanity check. Resetting to He initialization.");
+                    TacticsNet.ResetToHeInitialization();
+                }
             }
 
             InitializeNetworkWeights();
@@ -764,7 +782,7 @@ namespace LlamAcademy.Dinos.AI
 
             float difficultyMult = Mathf.Clamp(0.85f + (_PlayerSkillRating * 0.40f) + (_ConsecutivePlayerVictories * 0.05f), 0.85f, 1.35f);
 
-            int baseSize = 12 + Mathf.RoundToInt(waveNumber * 2.5f);
+            int baseSize = 7 + Mathf.RoundToInt(waveNumber * 1.5f);
 
             int recommendedWaveSize = Mathf.RoundToInt(baseSize * difficultyMult);
 

@@ -376,7 +376,9 @@ namespace LlamAcademy.Dinos.UI
                 ? (PrehistoricGameModeManager.Instance != null ? PrehistoricGameModeManager.Instance.AssaultLevel : 1)
                 : (PrehistoricGameplayManager.Instance != null ? PrehistoricGameplayManager.Instance.CurrentWave : 1);
 
-            string retryTitle = $"<b><size=13>🔄 CHƠI LẠI MÀN {curLevel}</size></b>";
+            string retryTitle = isAssault
+                ? $"<b><size=13>🔄 CHƠI LẠI MÀN {curLevel}</size></b>"
+                : $"<b><size=13>🔄 CHƠI LẠI ĐỢT {curLevel}</size></b>";
             if (GUILayout.Button(retryTitle, GUILayout.Height(42)))
             {
                 IsOpen = false;

@@ -2734,7 +2734,7 @@ namespace LlamAcademy.Dinos.Unit
                 if (w == null || w.Health <= 0 || !w.gameObject.activeInHierarchy) continue;
 
                 string wName = w.gameObject.name.ToLower();
-                if (wName.Contains("bridge") || wName.Contains("ramp") || wName.Contains("floor")) continue;
+                if (wName.Contains("floor") || wName.Contains("walkway") || wName.Contains("deck")) continue;
 
                 Vector3 wPos = w.transform.position;
                 Vector3 toWall = wPos - myPos;
@@ -2785,9 +2785,9 @@ namespace LlamAcademy.Dinos.Unit
                 // Khủng long công thành tập trung 100% vào phá thành và nhà chính, tuyệt đối KHÔNG đánh lính phòng thủ (Defender)!
                 if (col.GetComponentInParent<Enemy.Defender>() != null) continue;
 
-                // Cầu sông (Bridge), dốc gỗ (Ramp_Tribal), mặt sàn (Floor) là đường đi, tuyệt đối không coi là vật cản!
+                // Mặt sàn phẳng (Floor, Walkway, Ground) là đường đi, không coi là vật cản; riêng Bridge_Tribal / Ramp_Tribal có gắn Wall sẽ bị tấn công phá hủy
                 string colName = col.gameObject.name.ToLower();
-                if (colName.Contains("bridge") || colName.Contains("ramp") || colName.Contains("floor") || colName.Contains("ground")) continue;
+                if (colName.Contains("floor") || colName.Contains("ground") || colName.Contains("walkway") || colName.Contains("deck")) continue;
 
                 // Kiểm tra Wall
                 Wall wall = col.GetComponentInParent<Wall>();
@@ -2804,7 +2804,7 @@ namespace LlamAcademy.Dinos.Unit
                     }
 
                     string wallName = wall.gameObject.name.ToLower();
-                    if (wallName.Contains("bridge") || wallName.Contains("ramp") || wallName.Contains("floor")) continue;
+                    if (wallName.Contains("floor") || wallName.Contains("walkway") || wallName.Contains("deck")) continue;
                     candidate = wall;
                 }
                 else
@@ -3384,8 +3384,8 @@ namespace LlamAcademy.Dinos.Unit
 
             string n = targetT.gameObject.name.ToLower();
 
-            // Tuyệt đối KHÔNG biến cầu sông, mặt đất, terrain, căn cứ trứng, collider phụ mặt sàn thành tường
-            if (n.Contains("bridge") || n.Contains("ramp") || n.Contains("smooth floor") ||
+            // Tuyệt đối KHÔNG biến mặt đất, terrain, căn cứ trứng, collider phụ mặt sàn thành tường
+            if (n.Contains("smooth floor") || n.Contains("walkway") || n.Contains("deck") ||
                 n == "world" || n == "props" ||
                 n.Contains("road") || n.Contains("path") || n.Contains("floor") || n.Contains("ground") || n.Contains("terrain") ||
                 n.Contains("base") || n.Contains("egg") || n.Contains("defender") || n.Contains("archer") || n.Contains("spear") ||
@@ -3405,7 +3405,8 @@ namespace LlamAcademy.Dinos.Unit
 
             if (n.Contains("wall") || n.Contains("barricade") ||
                 n.Contains("fence") || n.Contains("palisade") || n.Contains("barrier") ||
-                n.Contains("plank_defenses") || n.Contains("tower") || n.Contains("arch") ||
+                n.Contains("plank_defenses") || n.Contains("bridge_tribal") || n.Contains("ramp_tribal") ||
+                n.Contains("tower") || n.Contains("arch") ||
                 n.Contains("gate") || n.Contains("fortress") ||
                 n.Contains("hut") || n.Contains("tent") ||
                 hasWallTag)
@@ -3415,7 +3416,8 @@ namespace LlamAcademy.Dinos.Unit
                 {
                     wall = go.AddComponent<Wall>();
                     int hp = 1200;
-                    if (n.Contains("tower")) hp = 2500;
+                    if (n.Contains("bridge_tribal") || n.Contains("ramp_tribal")) hp = 3500;
+                    else if (n.Contains("tower")) hp = 2500;
                     else if (n.Contains("arch")) hp = 1500;
                     else if (n.Contains("hut") || n.Contains("tent")) hp = 1200;
                     wall.MaxHealth = hp;
@@ -3684,9 +3686,9 @@ namespace LlamAcademy.Dinos.Unit
 
                 {
 
-                    // Cầu gỗ là đường đi qua sông để tiến vào làng, không coi là tường chắn đứng chặn đường
+                    // Mặt sàn đi bộ không phải tường chắn, nhưng Bridge_Tribal / Ramp_Tribal (Wall) phải được nhận diện để tấn công phá hủy
                     string wallName = wall.gameObject.name.ToLower();
-                    if (wallName.Contains("bridge") || wallName.Contains("ramp"))
+                    if (wallName.Contains("floor") || wallName.Contains("walkway") || wallName.Contains("deck"))
                     {
                         continue;
                     }

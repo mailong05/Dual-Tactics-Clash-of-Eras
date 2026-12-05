@@ -304,7 +304,12 @@ namespace LlamAcademy.Dinos.UI
             else if (trainer != null && trainer.TrainingHistory.Count > 0)
             {
                 GUILayout.Space(4);
-                GUILayout.Label($"✅ <color=#55FF88><b>ĐÃ HỘI TỤ {trainer.TrainingHistory.Count} EPISODES:</b></color> Trọng số đã lưu vào <b>pretrained_tactics_weights.json</b>. Sẵn sàng báo cáo học thuật!", _labelStyle);
+                GUILayout.Label($"✅ <color=#55FF88><b>ĐÃ HỘI TỤ {trainer.TrainingHistory.Count} EPISODES:</b></color> Trọng số mới đã cập nhật & lưu vào <b>pretrained_tactics_weights.json</b>.", _labelStyle);
+            }
+            else if (director != null && director.TacticsNet != null)
+            {
+                GUILayout.Space(4);
+                GUILayout.Label($"🧠 <color=#88CCFF><b>PRE-TRAINED ĐANG HOẠT ĐỘNG ({director.TacticsNet.TotalTrainSteps} steps):</b></color> AI đã tải sẵn trọng số khi vào game. Bấm nút trên để chạy lại demo 500 Episodes trực tiếp.", _labelStyle);
             }
             GUILayout.EndVertical();
 
@@ -443,41 +448,74 @@ namespace LlamAcademy.Dinos.UI
             if (trainer != null && trainer.TrainingHistory.Count > 1)
             {
                 int count = trainer.TrainingHistory.Count;
-                float stepX = chartW / (count - 1);
+                int stride = Mathf.Max(1, count / 80);
+                int win = Mathf.Max(4, count / 35);
+
+                // Compute dynamic min/max using sliding-window averages so curves visibly show convergence
+                float[] smoothLoss = new float[count];
+                float[] smoothRew = new float[count];
+                float minLoss = float.MaxValue, maxLoss = float.MinValue;
+                float minReward = float.MaxValue, maxReward = float.MinValue;
+
+                for (int i = 0; i < count; i++)
+                {
+                    int start = Mathf.Max(0, i - win);
+                    int end = Mathf.Min(count - 1, i + win);
+                    float sumL = 0f, sumR = 0f;
+                    for (int k = start; k <= end; k++)
+                    {
+                        sumL += trainer.TrainingHistory[k].Loss;
+                        sumR += trainer.TrainingHistory[k].Reward;
+                    }
+                    int len = end - start + 1;
+                    smoothLoss[i] = sumL / len;
+                    smoothRew[i] = sumR / len;
+                    if (smoothLoss[i] < minLoss) minLoss = smoothLoss[i];
+                    if (smoothLoss[i] > maxLoss) maxLoss = smoothLoss[i];
+                    if (smoothRew[i] < minReward) minReward = smoothRew[i];
+                    if (smoothRew[i] > maxReward) maxReward = smoothRew[i];
+                }
+
+                float lossSpan = Mathf.Max(0.15f, maxLoss - minLoss);
+                float rewSpan = Mathf.Max(2.0f, maxReward - minReward);
 
                 // Draw Loss Curve (Red/Orange) & Reward Curve (Green/Cyan)
-                for (int i = 0; i < count - 1; i += Mathf.Max(1, count / 80))
+                for (int i = 0; i < count - 1; i += stride)
                 {
-                    var p1 = trainer.TrainingHistory[i];
-                    int nextIdx = Mathf.Min(i + Mathf.Max(1, count / 80), count - 1);
-                    var p2 = trainer.TrainingHistory[nextIdx];
+                    int nextIdx = Mathf.Min(i + stride, count - 1);
+                    float x1 = chartRect.x + (float)i / (count - 1) * chartW;
+                    float x2 = chartRect.x + (float)nextIdx / (count - 1) * chartW;
 
-                    float x1 = chartRect.x + (float)p1.Episode / count * chartW;
-                    float x2 = chartRect.x + (float)p2.Episode / count * chartW;
+                    float normL1 = Mathf.Clamp01((smoothLoss[i] - minLoss) / lossSpan);
+                    float normL2 = Mathf.Clamp01((smoothLoss[nextIdx] - minLoss) / lossSpan);
+                    float y1_loss = chartRect.y + chartH - normL1 * (chartH - 24f) - 6f;
+                    float y2_loss = chartRect.y + chartH - normL2 * (chartH - 24f) - 6f;
 
-                    // Normalize Loss [0, 4] -> [chartH - 4, 4]
-                    float y1_loss = chartRect.y + chartH - Mathf.Clamp01(p1.Loss / 3.5f) * (chartH - 8f) - 4f;
-                    float y2_loss = chartRect.y + chartH - Mathf.Clamp01(p2.Loss / 3.5f) * (chartH - 8f) - 4f;
+                    float normR1 = Mathf.Clamp01((smoothRew[i] - minReward) / rewSpan);
+                    float normR2 = Mathf.Clamp01((smoothRew[nextIdx] - minReward) / rewSpan);
+                    float y1_reward = chartRect.y + chartH - normR1 * (chartH - 24f) - 6f;
+                    float y2_reward = chartRect.y + chartH - normR2 * (chartH - 24f) - 6f;
 
-                    // Normalize Reward [-5, 25] -> [chartH - 4, 4]
-                    float normR1 = Mathf.Clamp01((p1.Reward + 5f) / 30f);
-                    float normR2 = Mathf.Clamp01((p2.Reward + 5f) / 30f);
-                    float y1_reward = chartRect.y + chartH - normR1 * (chartH - 8f) - 4f;
-                    float y2_reward = chartRect.y + chartH - normR2 * (chartH - 8f) - 4f;
-
-                    // Draw loss segment
+                    float segW = Mathf.Max(2f, x2 - x1);
                     GUI.color = new Color(1.0f, 0.35f, 0.25f, 0.95f);
-                    GUI.DrawTexture(new Rect(x1, y1_loss, Mathf.Max(2f, x2 - x1), 2f), _barFillTex);
+                    GUI.DrawTexture(new Rect(x1, y1_loss, segW, 2.5f), _barFillTex);
+                    GUI.DrawTexture(new Rect(x2 - 1f, Mathf.Min(y1_loss, y2_loss), 2f, Mathf.Max(2.5f, Mathf.Abs(y2_loss - y1_loss))), _barFillTex);
 
-                    // Draw reward segment
                     GUI.color = new Color(0.25f, 0.95f, 0.55f, 0.95f);
-                    GUI.DrawTexture(new Rect(x1, y1_reward, Mathf.Max(2f, x2 - x1), 2f), _barFillTex);
+                    GUI.DrawTexture(new Rect(x1, y1_reward, segW, 2.5f), _barFillTex);
+                    GUI.DrawTexture(new Rect(x2 - 1f, Mathf.Min(y1_reward, y2_reward), 2f, Mathf.Max(2.5f, Mathf.Abs(y2_reward - y1_reward))), _barFillTex);
                 }
+
+                GUI.color = Color.white;
+                GUI.Label(
+                    new Rect(chartRect.x + 8, chartRect.y + 3, chartW - 16, 20),
+                    $"<color=#FF6655>Loss: {smoothLoss[0]:F2} → {smoothLoss[count - 1]:F2}</color>   |   <color=#44FF99>Reward: {smoothRew[0]:F1} → {smoothRew[count - 1]:F1}</color>",
+                    _labelStyle);
             }
             else
             {
-                GUI.color = new Color(0.6f, 0.7f, 0.8f, 0.6f);
-                GUI.Label(new Rect(chartRect.x + 20, chartRect.y + 38, chartW, 20), "Bấm [Huấn Luyện Nhanh 500 Episodes] ở trên để vẽ biểu đồ Loss/Reward hội tụ", _labelStyle);
+                GUI.color = new Color(0.6f, 0.7f, 0.8f, 0.85f);
+                GUI.Label(new Rect(chartRect.x + 16, chartRect.y + 38, chartW - 32, 24), "Đang dùng trọng số Pre-trained. Bấm [Huấn Luyện Nhanh 500 Episodes] để vẽ biểu đồ hội tụ", _labelStyle);
             }
 
             GUI.color = oldBg;

@@ -20,7 +20,7 @@ namespace LlamAcademy.Dinos.Unit
         protected override void Awake()
         {
             AISpeciesType = LlamAcademy.Dinos.AI.DinoAISpeciesType.TRexApexBoss;
-            MoveSpeed = 3.2f;
+            MoveSpeed = 5.2f;
             base.Awake();
             ConfigureNavMeshAgent();
 
@@ -29,6 +29,9 @@ namespace LlamAcademy.Dinos.Unit
             AttackRange = 5.0f;
             if (Agent != null)
             {
+                Agent.speed = 5.2f;
+                Agent.acceleration = 28f;
+                Agent.angularSpeed = 420f;
                 Agent.stoppingDistance = 3.2f;
             }
 

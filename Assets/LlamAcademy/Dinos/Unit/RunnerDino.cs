@@ -5,24 +5,29 @@ namespace LlamAcademy.Dinos.Unit
 {
     public class RunnerDino : PrehistoricDinoBase
     {
+        [Header("Velociraptor Evasion")]
+        [SerializeField, Range(0f, 0.75f)] private float DodgeChance = 0.28f;
+        [SerializeField] private float DodgeCooldown = 0.25f;
+        private float _lastDodgeTime = -99f;
+
         protected override void Awake()
         {
             AISpeciesType = DinoAISpeciesType.VelociraptorFlanker;
-            MoveSpeed = 8.5f;
+            MoveSpeed = 11.2f;
             base.Awake();
             ConfigureNavMeshAgent();
             if (Agent != null)
             {
-                Agent.speed = 8.5f;
-                Agent.acceleration = 36f;
-                Agent.angularSpeed = 480f;
+                Agent.speed = 11.2f;
+                Agent.acceleration = 48f;
+                Agent.angularSpeed = 540f;
             }
             MaxHealth = (UnitType != null && UnitType.Health > 0) ? UnitType.Health : 450;
             Health = MaxHealth;
-            AttackDamage = 22;
-            AttackInterval = 0.5f;
+            AttackDamage = 24;
+            AttackInterval = 0.48f;
             BuildingDamageMultiplier = 2.5f;
-            GoldReward = 12;
+            GoldReward = 14;
 
             if (VisualModel != null)
             {
@@ -96,6 +101,33 @@ namespace LlamAcademy.Dinos.Unit
 
                 ModelLegacyAnimation = anim;
             }
+        }
+
+        public override void TakeDamage(int damage)
+        {
+            if (Health <= 0 || damage <= 0)
+            {
+                base.TakeDamage(damage);
+                return;
+            }
+
+            // Bỏ qua né đối với sát thương kết liễu hệ thống (int.MaxValue)
+            if (damage < int.MaxValue / 2 &&
+                Time.time - _lastDodgeTime >= DodgeCooldown &&
+                Random.value < DodgeChance)
+            {
+                _lastDodgeTime = Time.time;
+
+                // Thực hiện bước lách né ngang nhẹ trên NavMesh khi đang cơ động
+                if (Agent != null && Agent.enabled && Agent.isOnNavMesh && !Agent.isStopped)
+                {
+                    Vector3 side = (Random.value < 0.5f ? transform.right : -transform.right) * 0.55f;
+                    Agent.Move(side);
+                }
+                return;
+            }
+
+            base.TakeDamage(damage);
         }
     }
 }

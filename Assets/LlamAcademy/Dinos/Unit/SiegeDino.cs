@@ -56,14 +56,14 @@ namespace LlamAcademy.Dinos.Unit
         protected override void Awake()
         {
             AISpeciesType = DinoAISpeciesType.AnkylosaurusTanker;
-            MoveSpeed = 3.0f;
+            MoveSpeed = 3.2f;
             base.Awake();
             ConfigureNavMeshAgent();
-            BuildingDamageMultiplier = 4.5f;
-            AttackDamage = 45;
+            BuildingDamageMultiplier = 5.2f;
+            AttackDamage = 75;
             MaxHealth = (UnitType != null && UnitType.Health > 0) ? UnitType.Health : 3800;
             Health = MaxHealth;
-            GoldReward = 40;
+            GoldReward = 45;
 
             // Đánh dấu rõ ràng là khủng long 4 chân
             _IsQuadruped = true;

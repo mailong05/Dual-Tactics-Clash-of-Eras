@@ -90,14 +90,18 @@ namespace LlamAcademy.Dinos.AI
 
         private void UpdateVelociraptorTactic()
         {
-            // Phân biệt theo cánh bọc sườn thực tế (trái / phải / trung tâm)
-            float posX = transform.position.x;
-            if (posX < -2.0f)
+            // Phân biệt theo cánh bọc sườn thực tế phù hợp góc nhìn Camera chính trên màn hình
+            float camRightSign = (Camera.main != null && Mathf.Abs(Camera.main.transform.right.x) > 0.1f)
+                ? Mathf.Sign(Camera.main.transform.right.x)
+                : (RoundManagement.PrehistoricGameplayManager.IsAssaultMode ? -1f : 1f);
+            float screenSignedX = transform.position.x * camRightSign;
+
+            if (screenSignedX < -2.0f)
             {
                 SetStateLabel("🐆 [Bọc Sườn Cánh Trái]", new Color(0.20f, 0.95f, 0.85f));
                 return;
             }
-            if (posX > 2.0f)
+            if (screenSignedX > 2.0f)
             {
                 SetStateLabel("🐆 [Bọc Sườn Cánh Phải]", new Color(0.98f, 0.85f, 0.20f));
                 return;
