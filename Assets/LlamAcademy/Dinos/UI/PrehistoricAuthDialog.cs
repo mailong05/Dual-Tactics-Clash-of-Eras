@@ -326,7 +326,7 @@ namespace LlamAcademy.Dinos.UI
             }
 
             GUI.backgroundColor = new Color(0.70f, 0.22f, 0.22f, 0.95f);
-            if (GUILayout.Button("<b>🚪 THOÁT GAME</b>", GUILayout.Width(110), GUILayout.Height(34)))
+            if (GUILayout.Button("<b>🚪 THOÁT GAME</b>", GUILayout.Width(134), GUILayout.Height(34)))
             {
                 ExecuteQuit();
             }
