@@ -14,10 +14,10 @@
   * **Môn học:** Công Nghệ Mới và Phát Triển Ứng Dụng trong CNTT
   * **Giảng viên hướng dẫn:** TS. Đặng Thị Phúc – ThS. Nguyễn Ngọc Lễ
   * **Nhóm thực hiện:**
-    * Mai Văn Long – MSSV: `23730631` *(Nhóm trưởng)*
+    * Mai Vân Long – MSSV: `23730631` *(Nhóm trưởng)*
     * Đặng Thanh May – MSSV: `23720441`
     * Nguyễn Phan Anh Khoa – MSSV: `23696801`
-* **Người trình bày:** Mai Văn Long
+* **Người trình bày:** Mai Vân Long
 > **Speaker Notes:** Kính chào Quý Thầy Cô và các bạn. Hôm nay nhóm chúng em gồm 3 thành viên xin phép trình bày đồ án môn Công nghệ mới với đề tài Dual Tactics: Clash of Eras – hệ thống game chiến thuật thích ứng 3D kết hợp Sa bàn AR, mạng nơ-ron Deep Learning và điện toán đám mây lai.
 
 ---
@@ -39,7 +39,7 @@
     7. **Tài khoản Tù Trưởng, Save theo từng bản đồ & BXH SQL:** Cô lập tiến trình từng bản đồ và lọc trùng lặp BXH bằng SQL Window Function.
     8. **Hybrid Cloud Live:** Triển khai Railway PaaS 24/7 (Dashboard 8 đường Telemetry, Sandbox 11 tham số), Docker Container & đa nền tảng.
     9. **Kiến trúc 1 Build – 2 Chế độ (`PrehistoricDeveloperMode`):** Player Mode mặc định gọn sạch (AI chạy ngầm 100%) & Dev/XAI Mode (`F9` / Cài đặt) cho Giảng viên.
-* **Người trình bày:** Mai Văn Long
+* **Người trình bày:** Mai Vân Long
 > **Speaker Notes:** Để giải quyết tính đơn điệu của dòng game thủ thành truyền thống, nhóm em đã hiện thực hóa 9 mục tiêu kỹ thuật trọng tâm, kết hợp đồng bộ giữa đồ họa Unity 6 URP, AI nhận thức đe dọa, học sâu 16→32→16 On-Device/Cloud, kiến trúc 1 Build – 2 Chế độ, sa bàn AR và hạ tầng đám mây lai.
 
 ---
@@ -54,7 +54,7 @@
   * **Cơ chế Fallback Zero-Downtime:**
     * Ưu tiên nhận đối sách từ Cloud PyTorch.
     * Nếu mất mạng hoặc phản hồi $> 800\text{ms}$, tự động chuyển sang mô hình On-Device C# với độ trễ $< 0.05\text{ms}$.
-* **Người trình bày:** Mai Văn Long
+* **Người trình bày:** Mai Vân Long
 > **Speaker Notes:** Toàn bộ hệ thống được tổ chức theo kiến trúc phân tán 3 tầng chặt chẽ. Đặc biệt, cơ chế Fallback Zero-Downtime đảm bảo trò chơi vận hành mượt mà không bao giờ bị gián đoạn ngay cả khi mất kết nối Internet.
 
 ---
@@ -71,7 +71,7 @@
   * **Full State Restoration & Lưu trữ độc lập theo bản đồ:**
     * `ResetEntireVillage()` và `Wall.FullRestore()` khôi phục 100% HP, Renderers, Colliders, NavMeshObstacles & mặt sàn cầu khi chơi lại hiệp mà **không cần reload Scene**.
     * Tự động gắn thanh máu nổi World-Space (`Unit.EnsureHealthBarAttached`) và tách riêng tiến trình qua `MapDefenseProfiles[3]` / `MapAssaultProfiles[3]`.
-* **Người trình bày:** Mai Văn Long
+* **Người trình bày:** Mai Vân Long
 > **Speaker Notes:** Người chơi có thể trải nghiệm cả hai vai trò phòng thủ và tấn công trên từng bản đồ độc lập. Khi chơi lại hiệp, cơ chế Full State Restoration phục hồi nguyên vẹn mọi công trình và mặt sàn mà không cần tải lại Scene.
 
 ---
@@ -87,7 +87,7 @@
     * 🔵 **Đường Xanh Lam (`+X`, `PositiveXWing` – `#1AEBFF`):** Bọc sườn cánh trái né cụm tháp nỏ.
     * 🟡 **Đường Vàng Sáng (`-X`, `NegativeXWing` – `#FFEB26`):** Bọc sườn cánh phải tiếp cận từ hành lang rìa.
     * 🟠 **Đường Cam Đỏ (`CenterCorridor` – `#FF731A`):** Đục phá trực diện dành cho Khủng Long Giáp & T-Rex; cô lập bảng màu giữa 2 chế độ qua `ApplyLineColors()`.
-* **Người trình bày:** Mai Văn Long
+* **Người trình bày:** Mai Vân Long
 > **Speaker Notes:** Thay vì gọi thuật toán A* liên tục ở 60Hz gây tụt FPS trong giao tranh, hệ thống tiền tính toán sẵn 3 lộ trình chiến thuật độc lập theo đúng góc nhìn camera, giúp chi phí tìm đường trong suốt trận đấu gần như bằng 0 ms và màu sắc luôn phân biệt rõ giữa Cánh Trái, Cánh Phải và Trung lộ.
 
 ---
@@ -106,7 +106,7 @@
 | **Lượng máu trung bình còn lại** | 12.4% | **58.2%** | **+369%** |
 | **Hành vi chiến thuật** | Đi thẳng vào làn đạn | Bọc sườn qua vùng xanh | Thích ứng thông minh |
 
-* **Người trình bày:** Mai Văn Long
+* **Người trình bày:** Mai Vân Long
 > **Speaker Notes:** Kết quả thực nghiệm cho thấy thuật toán Threat-Aware A* giúp tỷ lệ sống sót của bầy khủng long tiếp cận căn cứ tăng từ 18% lên 76%, tương đương mức cải thiện 322% so với A* truyền thống.
 
 ---
@@ -122,7 +122,7 @@
     * **Tactic Head (Softmax 4):** Chiến thuật (*Swarm Rush, Pincer Flank, Siege Breach, Aerial Decoy*).
     * **Value Head (Sigmoid 1):** Xác suất phá vỡ phòng tuyến $V(s) \in [0, 1]$ *(cộng tác Q-Learning chọn cổng & DDA `0.85x–1.35x`)*.
   * **Hàm mất mát:** $\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{policy}} + 0.5\mathcal{L}_{\text{value}} + \lambda_{\text{KL}}\text{KL}(\text{Uniform}\|\pi)$ (`klCoeff = 0.14`, SGD clipping `[-5, 5]`).
-* **Người trình bày:** Mai Văn Long
+* **Người trình bày:** Mai Vân Long
 > **Speaker Notes:** Mạng nơ-ron PrehistoricTacticsNet tiếp nhận 16 đặc trưng cục diện trận đấu qua 2 tầng ẩn 32 và 16 nơ-ron để xuất ra đồng thời cơ cấu đội hình, chiến thuật tổng thể và hàm giá trị V(s), kết hợp Q-Learning chọn cổng đột kích và hệ số điều chỉnh độ khó động DDA.
 
 ---
@@ -139,7 +139,7 @@
   * **Kiến trúc 1 Build – 2 Chế độ (`PrehistoricDeveloperMode`):**
     * **Player Mode (Mặc định):** AI chạy ngầm 100%, HUD tinh gọn mang tính nhập vai (`"TRINH SÁT LÀNG"`).
     * **Developer / Giảng viên Mode (`F9` / `Ctrl+Shift+D` / Cài đặt):** Mở khóa `[F1]` AI Monitor, `[H]` Heatmap & nhãn AI trên đầu khủng long.
-* **Người trình bày:** Mai Văn Long
+* **Người trình bày:** Mai Vân Long
 > **Speaker Notes:** Để vừa giữ trải nghiệm gọn gàng cho người chơi vừa phục vụ minh chứng học thuật cho Hội đồng, nhóm thiết kế kiến trúc 1 Build – 2 Chế độ. Khi bật Developer Mode bằng phím F9, Giảng viên có thể theo dõi trực tiếp đồ thị 500 episodes đã hội tụ, sơ đồ kích hoạt nơ-ron 16→32→16 theo thời gian thực và lý lẽ chiến thuật chi tiết.
 
 ---
@@ -315,7 +315,7 @@
 
 | Thành viên | MSSV | Vai trò & Module phụ trách chính | Mức hoàn thành |
 | :--- | :---: | :--- | :---: |
-| **Mai Văn Long** *(Trưởng nhóm)* | `23730631` | Kiến trúc tổng thể, Threat-Aware $A^*$, On-Device Neural Net (`16→32→16→4/4/1`), 1 Build – 2 Chế độ, AR Tabletop 6-DOF & `ARShadowMatte`, Tài khoản Cloud, Save từng map & Full State Restoration | **100%** |
+| **Mai Vân Long** *(Trưởng nhóm)* | `23730631` | Kiến trúc tổng thể, Threat-Aware $A^*$, On-Device Neural Net (`16→32→16→4/4/1`), 1 Build – 2 Chế độ, AR Tabletop 6-DOF & `ARShadowMatte`, Tài khoản Cloud, Save từng map & Full State Restoration | **100%** |
 | **Đặng Thanh May** | `23720441` | Đồ họa Unity 6 URP, 3 Bản đồ & đột biến môi trường, cân bằng -40% đợt quái & vai trò từng loài, phá hủy cầu gỗ, tối ưu Camera & UI/UX | **100%** |
 | **Nguyễn Phan Anh Khoa** | `23696801` | Backend FastAPI, Web Dashboard (Sandbox 11 tham số & Biểu đồ 8 đường), suy luận `model.py` đa tham số, lọc BXH SQL Window Function, Pytest `13/13` & Railway PaaS | **100%** |
 
