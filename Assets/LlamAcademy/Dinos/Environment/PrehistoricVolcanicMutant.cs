@@ -20,12 +20,10 @@ namespace LlamAcademy.Dinos.Environment
 
     /// <summary>
     /// Hệ thống khủng long biến dị núi lửa dành riêng cho Bản đồ 2: "🌋 Hẻm Núi Dung Nham" (Volcanic Gorge).
-    /// Khủng long hấp thụ năng lượng địa nhiệt sâu trong lòng đất, biến đổi hình dạng (Lava/Obsidian skin, emission nhấp nháy, tro bụi lửa)
-    /// và sở hữu các đặc tính chiến đấu độc nhất vô nhị:
-    /// - Magma Raptor: Tốc độ cực nhanh, khi chết phát nổ dung nham (AOE Death Explosion) gây sát thương cho tháp và quân làng.
-    /// - Inferno Pterodactyl: Bay lượn ném bom dung nham thiêu đốt tháp phòng thủ từ trên không.
-    /// - Obsidian Ankylosaurus: Lớp giáp hắc diệu thạch giảm 35% sát thương và phản 25% sát thương lại kẻ tấn công.
-    /// - Volcanic T-Rex Boss: Thể tích khổng lồ rực lửa, gầm thét tạo sóng xung kích dung nham và kích nộ toàn bộ Raptor xung quanh!
+    /// - Magma Raptor: +25% tốc độ di chuyển (áp dụng sau ConfigureNavMeshAgent), khi chết phát nổ dung nham (50 dmg lan 3.5m + vũng lửa 3s).
+    /// - Inferno Pterodactyl: Trong chiến đấu bay lượn thả bom dung nham xuống tháp & NPC bên dưới (bỏ qua va chạm chính thân chủ để không nổ giữa trời).
+    /// - Obsidian Ankylosaurus: Giảm 25% sát thương nhận vào và phản 25% sát thương lửa vào kẻ tấn công / tháp gần nhất.
+    /// - Volcanic T-Rex Boss: Thể tích 1.25x, +45% HP, gầm sóng xung kích dung nham 10m (45 dmg) và kích nộ Raptor đồng minh.
     /// </summary>
     [DisallowMultipleComponent]
     public class PrehistoricVolcanicMutant : MonoBehaviour
@@ -38,9 +36,12 @@ namespace LlamAcademy.Dinos.Environment
         private NavMeshAgent _agent;
         private ParticleSystem _emberAura;
 
-        // Timers & Combat Variables
         private float _abilityTimer = 0f;
+        private float _lastReflectTime = -99f;
         private bool _isDead = false;
+        private bool _isFrenzied = false;
+        private float _frenzyEndTime = 0f;
+        private float _frenzyOriginalSpeed = 0f;
 
         public static void ApplyMutation(GameObject dinoObj)
         {
@@ -66,6 +67,28 @@ namespace LlamAcademy.Dinos.Environment
             }
         }
 
+        private void Start()
+        {
+            // Áp dụng tăng tốc trong Start() SAU khi PrehistoricGameplayManager / DinoSpawner hoàn tất ConfigureNavMeshAgent(),
+            // đảm bảo Agent.speed không bị ghi đè ngược về MoveSpeed mặc định.
+            if (MutationType == VolcanicMutationType.MagmaRaptor)
+            {
+                if (_unit is PrehistoricDinoBase pDino)
+                {
+                    pDino.MultiplyMoveSpeed(1.25f);
+                }
+                else if (_agent != null)
+                {
+                    _agent.speed *= 1.25f;
+                }
+
+                if (_agent != null)
+                {
+                    _agent.acceleration *= 1.35f;
+                }
+            }
+        }
+
         private void OnDestroy()
         {
             if (_unit != null)
@@ -73,14 +96,13 @@ namespace LlamAcademy.Dinos.Environment
                 _unit.OnTakeDamage -= HandleTakeDamage;
                 _unit.OnDeath -= HandleDeath;
             }
-
         }
 
         private void IdentifyMutationType()
         {
             string n = gameObject.name.ToLower();
 
-            if (n.Contains("velociraptor") || n.Contains("raptor"))
+            if (n.Contains("velociraptor") || n.Contains("raptor") || GetComponent<RunnerDino>() != null)
             {
                 MutationType = VolcanicMutationType.MagmaRaptor;
                 MutantDisplayName = "🌋 Magma Velociraptor";
@@ -90,12 +112,12 @@ namespace LlamAcademy.Dinos.Environment
                 MutationType = VolcanicMutationType.InfernoPterodactyl;
                 MutantDisplayName = "🔥 Inferno Pterodactyl";
             }
-            else if (n.Contains("ankylosaurus") || n.Contains("ankylo"))
+            else if (n.Contains("ankylosaurus") || n.Contains("ankylo") || GetComponent<SiegeDino>() != null)
             {
                 MutationType = VolcanicMutationType.ObsidianAnkylosaurus;
                 MutantDisplayName = "🛡️ Obsidian Ankylosaurus";
             }
-            else if (n.Contains("trex") || n.Contains("boss"))
+            else if (n.Contains("trex") || n.Contains("t-rex") || GetComponent<BossDino>() != null)
             {
                 MutationType = VolcanicMutationType.VolcanicTRexBoss;
                 MutantDisplayName = "👑🌋 Bạo Chúa T-Rex Nham Thạch";
@@ -109,8 +131,6 @@ namespace LlamAcademy.Dinos.Environment
 
         private void ApplyVisualTransformations()
         {
-            // 1. Triệt tiêu hoàn toàn emission toàn thân (khắc phục 100% lỗi khủng long biến thành khối vàng neon silhouette)
-            // Giữ nguyên trọn vẹn 100% texture da gốc, vảy sừng, mắt, răng và ánh sáng đổ bóng 3D của khủng long
             var renderers = GetComponentsInChildren<Renderer>(true);
             foreach (var r in renderers)
             {
@@ -126,13 +146,11 @@ namespace LlamAcademy.Dinos.Environment
                 }
             }
 
-            // 2. Kích thước khổng lồ cho Boss T-Rex Nham Thạch
             if (MutationType == VolcanicMutationType.VolcanicTRexBoss)
             {
                 transform.localScale *= 1.25f;
             }
 
-            // 3. Khởi tạo vầng tro tàn lửa (Ember Aura) gắn liền trên thân
             BuildEmberAura();
         }
 
@@ -151,7 +169,6 @@ namespace LlamAcademy.Dinos.Environment
             main.maxParticles = 35;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
 
-            // Gradient màu lửa cam -> đỏ rực
             var col = main.startColor;
             col.mode = ParticleSystemGradientMode.Color;
             col.color = new Color(1.0f, 0.45f, 0.10f, 0.85f);
@@ -165,8 +182,6 @@ namespace LlamAcademy.Dinos.Environment
 
             var velOverLifetime = _emberAura.velocityOverLifetime;
             velOverLifetime.enabled = true;
-            // Unity yêu cầu bắt buộc: toàn bộ các trục (X, Y, Z) trong velocityOverLifetime phải cùng chung CurveMode!
-            // Thiết lập cả 3 trục theo dạng TwoConstants để tạo chuyển động tro tàn lửa bay bốc lên cao và phân tán tự nhiên
             velOverLifetime.x = new ParticleSystem.MinMaxCurve(-0.35f, 0.35f);
             velOverLifetime.y = new ParticleSystem.MinMaxCurve(1.5f, 2.5f);
             velOverLifetime.z = new ParticleSystem.MinMaxCurve(-0.35f, 0.35f);
@@ -195,17 +210,14 @@ namespace LlamAcademy.Dinos.Environment
                 int mutatedHp = Mathf.RoundToInt(currentMax * hpMultiplier);
                 _unit.MaxHealth = mutatedHp;
                 _unit.Health = mutatedHp;
-                _unit.EnsureHealthBarAttached();
-            }
 
-            if (_agent != null)
-            {
-                if (MutationType == VolcanicMutationType.MagmaRaptor)
+                if (MutationType == VolcanicMutationType.ObsidianAnkylosaurus)
                 {
-                    // Raptor đột biến cực nhanh
-                    _agent.speed *= 1.25f;
-                    _agent.acceleration *= 1.35f;
+                    // Giảm thêm 25% sát thương nhận vào nhờ lớp giáp hắc diệu thạch
+                    _unit.IncomingDamageMultiplier = 0.75f;
                 }
+
+                _unit.EnsureHealthBarAttached();
             }
         }
 
@@ -213,7 +225,9 @@ namespace LlamAcademy.Dinos.Environment
         {
             if (_isDead) return;
 
-            // 1. Kỹ năng đặc thù theo chủng loài
+            // Chỉ kích hoạt kỹ năng chủ động khi trận đấu thực sự diễn ra (tránh nổ bom/sóng xung kích lúc đang dàn trận)
+            if (!Unit.Unit.IsCombatActive()) return;
+
             _abilityTimer += Time.deltaTime;
 
             if (MutationType == VolcanicMutationType.InfernoPterodactyl && _abilityTimer >= 4.0f)
@@ -233,11 +247,22 @@ namespace LlamAcademy.Dinos.Environment
         /// </summary>
         private void DropMagmaBomb()
         {
-            Vector3 dropPos = transform.position;
+            Vector3 dropPos = transform.position + Vector3.down * 0.6f;
             GameObject bomb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             bomb.name = "Inferno_Magma_Bomb";
             bomb.transform.position = dropPos;
-            bomb.transform.localScale = Vector3.one * 0.7f;
+            bomb.transform.localScale = Vector3.one * 0.75f;
+
+            Collider bombCol = bomb.GetComponent<Collider>();
+            if (bombCol != null)
+            {
+                bombCol.isTrigger = true;
+                // Bỏ qua va chạm với chính Pterodactyl để bom rơi xuống tới tháp/mặt đất thay vì nổ trên không
+                foreach (var myCol in GetComponentsInChildren<Collider>(true))
+                {
+                    if (myCol != null) Physics.IgnoreCollision(bombCol, myCol);
+                }
+            }
 
             var r = bomb.GetComponent<Renderer>();
             if (r != null)
@@ -255,7 +280,8 @@ namespace LlamAcademy.Dinos.Environment
 
             var rb = bomb.AddComponent<Rigidbody>();
             rb.mass = 2.0f;
-            rb.linearVelocity = Vector3.down * 4.0f;
+            rb.useGravity = true;
+            rb.linearVelocity = Vector3.down * 6.5f;
 
             var bombScript = bomb.AddComponent<MagmaBombExplosion>();
             bombScript.Owner = gameObject;
@@ -268,7 +294,6 @@ namespace LlamAcademy.Dinos.Environment
         {
             PrehistoricAudioManager.Instance?.PlayDinoSound("trex");
 
-            // Hiệu ứng ánh sáng & vòng lửa
             GameObject waveObj = new GameObject("[Lava_Shockwave_VFX]");
             waveObj.transform.position = transform.position + Vector3.up * 0.3f;
             var light = waveObj.AddComponent<Light>();
@@ -277,20 +302,19 @@ namespace LlamAcademy.Dinos.Environment
             light.intensity = 4.5f;
             Destroy(waveObj, 1.2f);
 
-            // Sát thương diện rộng lên tháp và quân phòng thủ
+            CreateScorchedGround(transform.position, 2.5f, 10.0f);
+
             Collider[] hits = Physics.OverlapSphere(transform.position, 10.0f);
             foreach (var hit in hits)
             {
-                if (hit.TryGetComponent(out Unit.Unit targetUnit))
+                Unit.Unit targetUnit = hit.GetComponent<Unit.Unit>() ?? hit.GetComponentInParent<Unit.Unit>();
+                if (targetUnit != null && targetUnit.Health > 0 &&
+                    !(targetUnit is PrehistoricDinoBase) && !(targetUnit is Dino) && !(targetUnit is FlyingUnit))
                 {
-                    if (!(targetUnit is PrehistoricDinoBase) && !(targetUnit is Dino) && !(targetUnit is FlyingUnit))
-                    {
-                        targetUnit.TakeDamage(45);
-                    }
+                    targetUnit.TakeDamage(45);
                 }
             }
 
-            // Kích nộ (Frenzy) toàn bộ Raptor đồng minh xung quanh
             var nearbyMutants = FindObjectsByType<PrehistoricVolcanicMutant>(FindObjectsSortMode.None);
             foreach (var m in nearbyMutants)
             {
@@ -308,41 +332,95 @@ namespace LlamAcademy.Dinos.Environment
 
         public void ApplyFrenzyBuff(float duration)
         {
+            if (_unit is PrehistoricDinoBase pDino)
+            {
+                pDino.ApplyPrimalFrenzy(duration, 1.35f);
+                return;
+            }
+
             if (_agent != null)
             {
-                StartCoroutine(FrenzyRoutine(duration));
+                _frenzyEndTime = Mathf.Max(_frenzyEndTime, Time.time + duration);
+                if (!_isFrenzied)
+                {
+                    StartCoroutine(FrenzyRoutine());
+                }
             }
         }
 
-        private IEnumerator FrenzyRoutine(float duration)
+        private IEnumerator FrenzyRoutine()
         {
-            float origSpeed = _agent.speed;
-            _agent.speed *= 1.35f;
-            yield return new WaitForSeconds(duration);
+            _isFrenzied = true;
+            _frenzyOriginalSpeed = _agent.speed;
+            _agent.speed = _frenzyOriginalSpeed * 1.35f;
+
+            while (Time.time < _frenzyEndTime && !_isDead)
+            {
+                yield return null;
+            }
+
             if (_agent != null)
             {
-                _agent.speed = origSpeed;
+                _agent.speed = _frenzyOriginalSpeed;
             }
+            _isFrenzied = false;
         }
 
         private void HandleTakeDamage(IDamageable damageable, int damage)
         {
-            if (_isDead) return;
+            if (_isDead || !Unit.Unit.IsCombatActive()) return;
 
-            // Khủng long Obsidian Ankylosaurus: Phản đòn gai lửa (25% sát thương nhận vào)
-            if (MutationType == VolcanicMutationType.ObsidianAnkylosaurus && damage > 5)
+            // Khủng long Obsidian Ankylosaurus: Phản 25% sát thương lửa lên mục tiêu/tháp tấn công gần nhất
+            if (MutationType == VolcanicMutationType.ObsidianAnkylosaurus && damage > 5 && Time.time >= _lastReflectTime + 0.35f)
             {
-                int reflectDmg = Mathf.RoundToInt(damage * 0.25f);
-                Collider[] hits = Physics.OverlapSphere(transform.position, 4.0f);
+                _lastReflectTime = Time.time;
+                int reflectDmg = Mathf.Max(4, Mathf.RoundToInt(damage * 0.25f));
+
+                Unit.Unit bestTarget = null;
+                float bestDist = float.MaxValue;
+                Collider[] hits = Physics.OverlapSphere(transform.position, 18.0f);
                 foreach (var hit in hits)
                 {
-                    if (hit.TryGetComponent(out Unit.Unit target) && !(target is PrehistoricDinoBase) && !(target is Dino) && !(target is FlyingUnit))
+                    Unit.Unit target = hit.GetComponent<Unit.Unit>() ?? hit.GetComponentInParent<Unit.Unit>();
+                    if (target == null || target.Health <= 0) continue;
+                    if (target is PrehistoricDinoBase || target is Dino || target is FlyingUnit) continue;
+
+                    float d = Vector3.Distance(transform.position, target.transform.position);
+                    // Ưu tiên tháp canh / lính NPC gây sát thương hơn là tường rào vô tri
+                    if (!(target is Wall) && d < bestDist)
                     {
-                        target.TakeDamage(reflectDmg);
-                        break;
+                        bestDist = d;
+                        bestTarget = target;
+                    }
+                    else if (bestTarget == null && d <= 4.5f)
+                    {
+                        bestTarget = target;
                     }
                 }
+
+                if (bestTarget != null)
+                {
+                    bestTarget.TakeDamage(reflectDmg);
+                    SpawnReflectSpark(bestTarget.transform.position + Vector3.up * 1.5f);
+                }
             }
+        }
+
+        private void SpawnReflectSpark(Vector3 targetPos)
+        {
+            GameObject beamObj = new GameObject("[Obsidian_Reflect_Spark]");
+            var lr = beamObj.AddComponent<LineRenderer>();
+            lr.positionCount = 2;
+            lr.startWidth = 0.22f;
+            lr.endWidth = 0.08f;
+            lr.useWorldSpace = true;
+            Shader s = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (s != null) lr.material = new Material(s);
+            lr.startColor = new Color(1f, 0.45f, 0.05f, 1f);
+            lr.endColor = new Color(1f, 0.85f, 0.2f, 0.8f);
+            lr.SetPosition(0, transform.position + Vector3.up * 1.4f);
+            lr.SetPosition(1, targetPos);
+            Destroy(beamObj, 0.22f);
         }
 
         private void HandleDeath(IDamageable diedObject)
@@ -350,7 +428,6 @@ namespace LlamAcademy.Dinos.Environment
             if (_isDead) return;
             _isDead = true;
 
-            // Magma Raptor: Vụ nổ dung nham khi chết (Magma Death Explosion)
             if (MutationType == VolcanicMutationType.MagmaRaptor)
             {
                 TriggerMagmaDeathExplosion();
@@ -365,7 +442,6 @@ namespace LlamAcademy.Dinos.Environment
         {
             Vector3 pos = transform.position;
 
-            // Tạo luồng sáng bùng nổ nham thạch
             GameObject explosionGo = new GameObject("[Magma_Death_Explosion]");
             explosionGo.transform.position = pos + Vector3.up * 0.5f;
 
@@ -375,38 +451,37 @@ namespace LlamAcademy.Dinos.Environment
             light.intensity = 5.0f;
             Destroy(explosionGo, 1.0f);
 
-            // Sát thương nổ lan 3.5m lên tháp và quân phòng thủ
-            Collider[] hits = Physics.OverlapSphere(pos, 3.5f);
+            Collider[] hits = Physics.OverlapSphere(pos, 3.8f);
             foreach (var hit in hits)
             {
-                if (hit.TryGetComponent(out Unit.Unit target) && !(target is PrehistoricDinoBase) && !(target is Dino) && !(target is FlyingUnit))
+                Unit.Unit target = hit.GetComponent<Unit.Unit>() ?? hit.GetComponentInParent<Unit.Unit>();
+                if (target != null && target.Health > 0 &&
+                    !(target is PrehistoricDinoBase) && !(target is Dino) && !(target is FlyingUnit))
                 {
                     target.TakeDamage(50);
                 }
             }
 
-            // Để lại vũng lửa cháy trên mặt đất trong 3 giây
-            CreateScorchedGround(pos, 3.0f);
+            CreateScorchedGround(pos, 3.0f, 3.2f);
         }
 
         private void TriggerBossDeathVolcano()
         {
-            if (TowerPlacer.Instance != null)
+            bool isDefenseMode = PrehistoricGameModeManager.Instance == null ||
+                                 PrehistoricGameModeManager.Instance.CurrentMode == PrehistoricGameMode.TowerDefense;
+            if (isDefenseMode && TowerPlacer.Instance != null)
             {
                 TowerPlacer.Instance.AddGold(150);
-            }
-            if (PrehistoricGameplayManager.Instance != null)
-            {
-                PrehistoricGameplayManager.Instance.ShowAnnouncement("🏆 BẠO CHÚA DUNG NHAM ĐÃ BỊ HẠ GỤC! THƯỞNG ĐẶC BIỆT +150 VÀNG! 🏆", 4.0f);
+                PrehistoricGameplayManager.Instance?.ShowAnnouncement("🏆 BẠO CHÚA DUNG NHAM ĐÃ BỊ HẠ GỤC! THƯỞNG ĐẶC BIỆT +150 VÀNG! 🏆", 4.0f);
             }
         }
 
-        private void CreateScorchedGround(Vector3 position, float duration)
+        public static void CreateScorchedGround(Vector3 position, float duration, float diameter = 3.2f)
         {
             GameObject scorch = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             scorch.name = "Scorched_Lava_Puddle";
-            scorch.transform.position = new Vector3(position.x, 0.02f, position.z);
-            scorch.transform.localScale = new Vector3(3.2f, 0.01f, 3.2f);
+            scorch.transform.position = new Vector3(position.x, 0.04f, position.z);
+            scorch.transform.localScale = new Vector3(diameter, 0.01f, diameter);
 
             var c = scorch.GetComponent<Collider>();
             if (c != null) Destroy(c);
@@ -435,15 +510,29 @@ namespace LlamAcademy.Dinos.Environment
     public class MagmaBombExplosion : MonoBehaviour
     {
         public GameObject Owner;
+        private bool _detonated = false;
 
-        private void OnCollisionEnter(Collision collision)
+        private void Start()
         {
+            Destroy(gameObject, 4.0f);
+        }
+
+        private void OnTriggerEnter(Collider other)
+        {
+            if (_detonated || other == null) return;
+            if (Owner != null && other.transform.IsChildOf(Owner.transform)) return;
+            if (other.GetComponentInParent<PrehistoricDinoBase>() != null ||
+                other.GetComponentInParent<Dino>() != null ||
+                other.GetComponentInParent<FlyingUnit>() != null)
+            {
+                return;
+            }
             Detonate();
         }
 
         private void Update()
         {
-            if (transform.position.y <= 0.2f)
+            if (!_detonated && transform.position.y <= 0.35f)
             {
                 Detonate();
             }
@@ -451,25 +540,30 @@ namespace LlamAcademy.Dinos.Environment
 
         private void Detonate()
         {
-            Vector3 pos = transform.position;
+            if (_detonated) return;
+            _detonated = true;
 
-            // Sát thương nổ lan
-            Collider[] hits = Physics.OverlapSphere(pos, 3.0f);
+            Vector3 pos = new Vector3(transform.position.x, 0.1f, transform.position.z);
+
+            Collider[] hits = Physics.OverlapSphere(pos, 4.0f);
             foreach (var hit in hits)
             {
-                if (hit.TryGetComponent(out Unit.Unit target) && !(target is PrehistoricDinoBase) && !(target is Dino) && !(target is FlyingUnit))
+                Unit.Unit target = hit.GetComponent<Unit.Unit>() ?? hit.GetComponentInParent<Unit.Unit>();
+                if (target != null && target.Health > 0 &&
+                    !(target is PrehistoricDinoBase) && !(target is Dino) && !(target is FlyingUnit))
                 {
-                    target.TakeDamage(40);
+                    target.TakeDamage(55);
                 }
             }
 
-            // Đèn flash nổ
+            PrehistoricVolcanicMutant.CreateScorchedGround(pos, 2.2f, 3.6f);
+
             GameObject fx = new GameObject("[Magma_Bomb_Detonation]");
-            fx.transform.position = pos;
+            fx.transform.position = pos + Vector3.up * 0.6f;
             var l = fx.AddComponent<Light>();
             l.color = new Color(1f, 0.35f, 0.05f);
-            l.range = 5f;
-            l.intensity = 4f;
+            l.range = 6f;
+            l.intensity = 4.5f;
             Destroy(fx, 0.8f);
 
             Destroy(gameObject);

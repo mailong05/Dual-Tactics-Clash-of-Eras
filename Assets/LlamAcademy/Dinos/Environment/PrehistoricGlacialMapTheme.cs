@@ -659,6 +659,7 @@ namespace LlamAcademy.Dinos.Environment
         public void RestoreDefaultEnvironment()
         {
             IsThemeActive = false;
+            PrehistoricGlacialMutant.ClearAllFreezes();
 
             if (_hasSavedOriginals)
             {

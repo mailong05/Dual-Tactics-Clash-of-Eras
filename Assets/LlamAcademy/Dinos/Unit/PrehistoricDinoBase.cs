@@ -4068,27 +4068,57 @@ namespace LlamAcademy.Dinos.Unit
         protected override void OnTargetExit(IDamageable target) {}
 
         // =========================================================================
-        // PRIMAL FRENZY AURA (Được kích hoạt bởi Tiếng gầm của Bạo Chúa T-Rex)
+        // PRIMAL FRENZY AURA & MUTATION SPEED SCALING
         // =========================================================================
-        public void ApplyPrimalFrenzy(float duration, float speedBoost)
+        private bool _isFrenzied = false;
+        private float _frenzyEndTime = 0f;
+        private float _frenzyBaseSpeed = 0f;
+
+        public void MultiplyMoveSpeed(float factor)
         {
-            StartCoroutine(PrimalFrenzyRoutine(duration, speedBoost));
+            if (factor <= 0f) return;
+            MoveSpeed *= factor;
+            if (_isFrenzied)
+            {
+                _frenzyBaseSpeed *= factor;
+            }
+            if (Agent != null)
+            {
+                Agent.speed = MoveSpeed;
+            }
         }
 
-        private System.Collections.IEnumerator PrimalFrenzyRoutine(float duration, float speedBoost)
+        public void ApplyPrimalFrenzy(float duration, float speedBoost)
         {
-            float origSpeed = MoveSpeed;
-            MoveSpeed *= speedBoost;
+            if (duration <= 0f || speedBoost <= 1f) return;
+            _frenzyEndTime = Mathf.Max(_frenzyEndTime, Time.time + duration);
+            if (!_isFrenzied)
+            {
+                StartCoroutine(PrimalFrenzyRoutine(speedBoost));
+            }
+        }
+
+        private System.Collections.IEnumerator PrimalFrenzyRoutine(float speedBoost)
+        {
+            _isFrenzied = true;
+            _frenzyBaseSpeed = MoveSpeed;
+            MoveSpeed = _frenzyBaseSpeed * speedBoost;
             if (Agent != null && Agent.enabled && Agent.isOnNavMesh)
             {
                 Agent.speed = MoveSpeed;
             }
-            yield return new WaitForSeconds(duration);
-            MoveSpeed = origSpeed;
+
+            while (Time.time < _frenzyEndTime && Health > 0)
+            {
+                yield return null;
+            }
+
+            MoveSpeed = _frenzyBaseSpeed;
             if (Agent != null && Agent.enabled && Agent.isOnNavMesh)
             {
                 Agent.speed = MoveSpeed;
             }
+            _isFrenzied = false;
         }
 
         public override void Die()

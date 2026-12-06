@@ -19,6 +19,7 @@ namespace LlamAcademy.Dinos.Unit
 
         private float LastPulseTime;
         private Collider[] OverlapBuffer = new Collider[64];
+        private readonly HashSet<NavMeshAgent> _activeSlowedAgents = new HashSet<NavMeshAgent>();
 
         protected override void Awake()
         {
@@ -77,7 +78,7 @@ namespace LlamAcademy.Dinos.Unit
                     if (Vector3.Distance(transform.position, dino.transform.position) <= FrostRadius)
                     {
                         dino.TakeDamage(PulseDamage);
-                        if (dino.Agent != null && dino.Agent.enabled && !affectedAgents.Contains(dino.Agent))
+                        if (!dino.IsSlowImmune && dino.Agent != null && dino.Agent.enabled && !affectedAgents.Contains(dino.Agent))
                         {
                             affectedAgents.Add(dino.Agent);
                             StartCoroutine(ApplySlowDebuff(dino.Agent));
@@ -92,6 +93,7 @@ namespace LlamAcademy.Dinos.Unit
                 if (OverlapBuffer[i] == null) continue;
                 if (!IsHostileMonster(OverlapBuffer[i])) continue; // BẢO VỆ ĐỒNG MINH (Defenders, Walls, Player, Base)
 
+                Unit hitUnit = OverlapBuffer[i].GetComponent<Unit>() ?? OverlapBuffer[i].GetComponentInParent<Unit>();
                 if (OverlapBuffer[i].TryGetComponent(out IDamageable damageable))
                 {
                     damageable.TakeDamage(PulseDamage);
@@ -99,7 +101,8 @@ namespace LlamAcademy.Dinos.Unit
 
                 if (OverlapBuffer[i].TryGetComponent(out NavMeshAgent agent))
                 {
-                    if (!affectedAgents.Contains(agent))
+                    bool slowImmune = hitUnit != null && hitUnit.IsSlowImmune;
+                    if (!slowImmune && !affectedAgents.Contains(agent))
                     {
                         affectedAgents.Add(agent);
                         StartCoroutine(ApplySlowDebuff(agent));
@@ -110,8 +113,9 @@ namespace LlamAcademy.Dinos.Unit
 
         private IEnumerator ApplySlowDebuff(NavMeshAgent agent)
         {
-            if (agent == null || !agent.enabled) yield break;
+            if (agent == null || !agent.enabled || _activeSlowedAgents.Contains(agent)) yield break;
 
+            _activeSlowedAgents.Add(agent);
             float originalSpeed = agent.speed;
             agent.speed = originalSpeed * (1f - SlowPercentage);
 
@@ -121,6 +125,7 @@ namespace LlamAcademy.Dinos.Unit
             {
                 agent.speed = originalSpeed;
             }
+            _activeSlowedAgents.Remove(agent);
         }
 
         protected override void OnTargetEnter(IDamageable target) {}

@@ -13,6 +13,8 @@ namespace LlamAcademy.Dinos.Unit
         [field: SerializeField] public int MaxHealth { get; set; }
         [field: SerializeField] public int Health { get; set; }
         [field: SerializeField] public int SpawnRouteIndex { get; set; } = 0;
+        public float IncomingDamageMultiplier { get; set; } = 1.0f;
+        public bool IsSlowImmune { get; set; } = false;
 
         public Transform Transform => transform;
         [field: SerializeField] public UnitSO UnitType { get; set; }
@@ -88,7 +90,12 @@ namespace LlamAcademy.Dinos.Unit
 
         public virtual void TakeDamage(int damage)
         {
-            if (Health <= 0) return;
+            if (Health <= 0 || damage <= 0) return;
+
+            if (IncomingDamageMultiplier != 1.0f)
+            {
+                damage = Mathf.Max(1, Mathf.RoundToInt(damage * IncomingDamageMultiplier));
+            }
 
             if ((HealthBar == null || !HealthBar.gameObject.activeInHierarchy) && Utility.HealthBarCanvas.Instance != null)
             {
