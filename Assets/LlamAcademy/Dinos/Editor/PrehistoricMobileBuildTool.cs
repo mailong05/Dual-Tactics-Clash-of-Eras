@@ -45,7 +45,7 @@ namespace LlamAcademy.Dinos.Editor
             }
 
             _PackageName = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
-            if (string.IsNullOrEmpty(_PackageName) || _PackageName.StartsWith("com.DefaultCompany"))
+            if (string.IsNullOrEmpty(_PackageName) || _PackageName.StartsWith("com.DefaultCompany") || _PackageName.StartsWith("com.UnityTechnologies.StarterAssets"))
             {
                 _PackageName = "com.llamacademy.prehistorictd";
             }
@@ -281,7 +281,7 @@ namespace LlamAcademy.Dinos.Editor
                     ?.GetMethod("EnsureARPackagesAndConfiguration", System.Type.EmptyTypes)
                     ?.Invoke(null, null);
                 string pkg = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
-                if (string.IsNullOrEmpty(pkg) || pkg.StartsWith("com.DefaultCompany"))
+                if (string.IsNullOrEmpty(pkg) || pkg.StartsWith("com.DefaultCompany") || pkg.StartsWith("com.UnityTechnologies.StarterAssets"))
                 {
                     pkg = "com.llamacademy.prehistorictd";
                 }

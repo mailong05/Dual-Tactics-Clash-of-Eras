@@ -2077,18 +2077,18 @@ namespace LlamAcademy.Dinos.RoundManagement
                     {
                         Environment.PrehistoricVolcanicMutant.ApplyMutation(spawned);
                     }
+                    else if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.GlacialTundra)
+                    {
+                        Environment.PrehistoricGlacialMutant.ApplyMutation(spawned);
+                    }
                     if (spawned.TryGetComponent(out Unit.Unit unitComp))
                     {
                         unitComp.SpawnRouteIndex = chosenRoute;
                         ActiveMonsters.Add(unitComp);
                         unitComp.OnDeath += HandleMonsterDeath;
 
-                        // TĂNG MÁU KHỦNG LONG THEO MỖI MÀN (+20% mỗi màn) & ĐỘ KHÓ BẢN ĐỒ ĐỂ CÂN BẰNG
+                        // TĂNG MÁU KHỦNG LONG THEO MỖI MÀN (+20% mỗi màn) kết hợp đột biến từng bản đồ
                         float waveHpMult = 1.0f + (waveIndex - 1) * 0.20f;
-                        if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.GlacialTundra)
-                        {
-                            waveHpMult *= 1.30f; // Băng Tuyết (Map 3): Khủng long cổ đại chịu rét dày dạn (+30% HP)
-                        }
                         int baseHp = unitComp.MaxHealth > 0 ? unitComp.MaxHealth : (unitComp.UnitType != null ? unitComp.UnitType.Health : 280);
                         int scaledMaxHp = Mathf.RoundToInt(baseHp * waveHpMult);
                         unitComp.MaxHealth = scaledMaxHp;

@@ -350,10 +350,14 @@ namespace LlamAcademy.Dinos.Player
                         spawnedDino.MaxHealth = finalHp;
                         spawnedDino.Health = finalHp;
 
-                        // Áp dụng đột biến Dung Nham SAU khi đã set scale & MaxHealth theo màn chơi để không bị ghi đè chỉ số/kích thước Boss
+                        // Áp dụng đột biến theo bản đồ SAU khi đã set scale & MaxHealth theo màn chơi để không bị ghi đè chỉ số/kích thước Boss
                         if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.VolcanicGorge)
                         {
                             Environment.PrehistoricVolcanicMutant.ApplyMutation(spawnedDino.gameObject);
+                        }
+                        else if (Environment.PrehistoricMapManager.CurrentMap == Environment.PrehistoricMapType.GlacialTundra)
+                        {
+                            Environment.PrehistoricGlacialMutant.ApplyMutation(spawnedDino.gameObject);
                         }
 
                         spawnedDino.OnDeath += (obj) => OnDinoDeath?.Invoke(obj.Transform.GetComponent<Unit.Unit>());

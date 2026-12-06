@@ -55,6 +55,7 @@ namespace LlamAcademy.Dinos.AR
         private float _OriginalNearClip = 0.3f;
         private float _OriginalFarClip = 1000f;
         private bool _HadCinemachineBrain = false;
+        private bool _hasReparentedCameraForAR = false;
         private CinemachineBrain _CachedBrain;
 #endif
 
@@ -586,10 +587,10 @@ namespace LlamAcademy.Dinos.AR
 #endif
 
 #if AR_FOUNDATION_ENABLED
-            // Attempt real AR Foundation (ARCore on Android / XR Simulation in Editor)
+            // Attempt real AR Foundation (ARCore on Android) WITHOUT ever forcing Google Play Store install dialogs
             if (Application.isMobilePlatform && XRGeneralSettings.Instance != null && XRGeneralSettings.Instance.Manager != null)
             {
-                CameraStatusMessage = "Đang khởi động ARCore Plane Tracking...";
+                CameraStatusMessage = "Đang kiểm tra phần cứng ARCore...";
                 var xrMgr = XRGeneralSettings.Instance.Manager;
                 if (xrMgr.activeLoader == null)
                 {
@@ -598,10 +599,7 @@ namespace LlamAcademy.Dinos.AR
 
                 if (xrMgr.activeLoader != null)
                 {
-                    xrMgr.StartSubsystems();
-                    SetupARFoundationObjects();
-
-                    // Check ARSession availability up to 3.5 seconds
+                    // Check availability BEFORE starting subsystems or spawning ARSession (avoids Google Play redirect!)
                     yield return ARSession.CheckAvailability();
                     float waitSec = 3.5f;
                     while (ARSession.state == ARSessionState.CheckingAvailability && waitSec > 0f)
@@ -614,6 +612,10 @@ namespace LlamAcademy.Dinos.AR
                         ARSession.state == ARSessionState.SessionInitializing ||
                         ARSession.state == ARSessionState.SessionTracking)
                     {
+                        CameraStatusMessage = "Đang khởi động ARCore Plane Tracking...";
+                        xrMgr.StartSubsystems();
+                        SetupARFoundationObjects();
+
                         IsUsingRealARFoundation = true;
                         IsSurfacePlaced = false;
                         IsPlaneAnchorLocked = false;
@@ -629,9 +631,15 @@ namespace LlamAcademy.Dinos.AR
                     }
                 }
 
-                // Device doesn't support ARCore (or ARCore APK missing) -> cleanup and fall back smoothly
-                Debug.LogWarning("[AR Foundation] ARCore unavailable on this device. Falling back to Video Pass-Through Tabletop.");
+                // Device doesn't support ARCore (or Google Play Services for AR is missing/incompatible) -> fall back cleanly
+                Debug.LogWarning($"[AR Foundation] ARCore unavailable (state={ARSession.state}). Falling back to Camera Pass-Through Tabletop.");
                 CleanupARFoundation();
+
+                if (RoundManagement.PrehistoricGameplayManager.Instance != null)
+                {
+                    RoundManagement.PrehistoricGameplayManager.Instance.ShowAnnouncement(
+                        "📱 Thiết bị chưa có/không hỗ trợ ARCore — Chuyển sang Camera AR Sa Bàn!", 4.0f);
+                }
             }
 #endif
 
@@ -663,9 +671,12 @@ namespace LlamAcademy.Dinos.AR
                 _CachedBrain.enabled = false;
             }
 
-            // 1. ARSession root
+            // 1. ARSession root (spawn inactive first so attemptUpdate=false prevents Google Play Store ARCore prompt)
             _arSessionGO = new GameObject("AR_Session_Root");
+            _arSessionGO.SetActive(false);
             _arSession = _arSessionGO.AddComponent<ARSession>();
+            _arSession.attemptUpdate = false;
+            _arSessionGO.SetActive(true);
 
             // 2. XROrigin + CameraOffset hierarchy (scale keeps 1.0x NavMesh intact!)
             _xrOriginGO = new GameObject("AR_XR_Origin");
@@ -683,6 +694,7 @@ namespace LlamAcademy.Dinos.AR
             mainCam.nearClipPlane = 0.05f;
             mainCam.farClipPlane = 4500f;
             _xrOrigin.Camera = mainCam;
+            _hasReparentedCameraForAR = true;
 
             // Attach TrackedPoseDriver for live 6-DOF phone movement
             _trackedPoseDriver = mainCam.GetComponent<TrackedPoseDriver>();
@@ -792,7 +804,7 @@ namespace LlamAcademy.Dinos.AR
         private void CleanupARFoundation()
         {
 #if AR_FOUNDATION_ENABLED
-            if (Camera.main != null)
+            if (_hasReparentedCameraForAR && Camera.main != null)
             {
                 Camera mainCam = Camera.main;
                 if (_arCameraBackground != null) _arCameraBackground.enabled = false;
@@ -813,6 +825,7 @@ namespace LlamAcademy.Dinos.AR
                     _CachedBrain.enabled = _HadCinemachineBrain;
                 }
             }
+            _hasReparentedCameraForAR = false;
 
             if (XRGeneralSettings.Instance != null && XRGeneralSettings.Instance.Manager != null && XRGeneralSettings.Instance.Manager.activeLoader != null)
             {
@@ -887,10 +900,11 @@ namespace LlamAcademy.Dinos.AR
             CameraStatusMessage = "Đang xin quyền và dò tìm Camera...";
 
             // 1. Tối ưu hóa: Nếu luồng webcam đã mở sẵn và đang chạy ổn định, tái sử dụng ngay lập tức
+            string camPrefix = Application.isMobilePlatform ? "📸 Camera AR" : "📸 PC AR Preview";
             if (_WebCamTexture != null && _WebCamTexture.isPlaying && _WebCamTexture.width > 16)
             {
                 IsCameraStreaming = true;
-                CameraStatusMessage = $"📸 PC AR Preview ({_WebCamTexture.deviceName})";
+                CameraStatusMessage = $"{camPrefix} ({_WebCamTexture.deviceName})";
                 EnsureARBackgroundSetup(_WebCamTexture);
                 yield break;
             }
@@ -948,7 +962,7 @@ namespace LlamAcademy.Dinos.AR
             if (_WebCamTexture != null && _WebCamTexture.isPlaying && _WebCamTexture.width > 16)
             {
                 IsCameraStreaming = true;
-                CameraStatusMessage = $"📸 PC AR Preview ({targetDeviceName})";
+                CameraStatusMessage = $"{camPrefix} ({targetDeviceName})";
                 EnsureARBackgroundSetup(_WebCamTexture);
             }
             else
