@@ -570,29 +570,88 @@ namespace LlamAcademy.Dinos.Environment
             }
         }
 
+        private void SaveAndTintMaterial(Material mat, Color tintColor)
+        {
+            if (mat == null) return;
+            if (!_originalMaterialColors.ContainsKey(mat))
+            {
+                Color origColor = mat.HasProperty("_BaseColor")
+                    ? mat.GetColor("_BaseColor")
+                    : (mat.HasProperty("_Color") ? mat.color : Color.white);
+                _originalMaterialColors[mat] = origColor;
+            }
+
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tintColor);
+            if (mat.HasProperty("_Color")) mat.color = tintColor;
+        }
+
         private void ApplyGlacialTerrainTint()
         {
             MeshRenderer[] renderers = FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None);
             foreach (var mr in renderers)
             {
-                if (mr == null || mr.sharedMaterial == null) continue;
-                string matName = mr.sharedMaterial.name;
-                if (matName.Contains("LPTP") || matName.Contains("Ground") || matName.Contains("Terrain") || matName.Contains("Rock") || matName.Contains("Sand") || matName.Contains("Path"))
+                if (mr == null) continue;
+                Material[] sharedMats = mr.sharedMaterials;
+                if (sharedMats == null || sharedMats.Length == 0) continue;
+
+                string goName = mr.gameObject.name;
+                string parentName = mr.transform.parent != null ? mr.transform.parent.name : "";
+                bool isGroundMesh = goName.IndexOf("Vegetation", StringComparison.OrdinalIgnoreCase) >= 0
+                                    || goName.IndexOf("Ground", StringComparison.OrdinalIgnoreCase) >= 0
+                                    || goName.IndexOf("Terrain", StringComparison.OrdinalIgnoreCase) >= 0
+                                    || parentName.Equals("Ground", StringComparison.OrdinalIgnoreCase);
+                bool isCrackedSand = goName.IndexOf("Cracked Sand", StringComparison.OrdinalIgnoreCase) >= 0
+                                     || parentName.IndexOf("Cracked Sand", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                // Kiểm tra trước xem renderer này có slot material nào cần phủ tuyết không
+                bool needsInstanceTint = false;
+                for (int i = 0; i < sharedMats.Length; i++)
                 {
-                    Material mat = mr.material;
-                    if (!_originalMaterialColors.ContainsKey(mat))
+                    Material sm = sharedMats[i];
+                    if (sm == null) continue;
+                    string matName = sm.name;
+                    if (matName.Contains("LPTP") || matName.Contains("Ground") || matName.Contains("Terrain") ||
+                        matName.Contains("Rock") || matName.Contains("Sand") || matName.Contains("Path") ||
+                        (isGroundMesh && matName.Contains("GREEN")) ||
+                        (isCrackedSand && matName.Contains("LPUP")))
                     {
-                        Color origColor = mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor") : (mat.HasProperty("_Color") ? mat.color : Color.white);
-                        _originalMaterialColors[mat] = origColor;
+                        needsInstanceTint = true;
+                        break;
                     }
+                }
+                if (!needsInstanceTint) continue;
 
-                    // Tông màu tuyết trắng phủ sương giá Bắc Cực
-                    Color winterTint = matName.Contains("Rock") 
-                        ? new Color(0.70f, 0.82f, 0.92f, 1f)  // Đá phủ sương băng
-                        : new Color(0.85f, 0.92f, 0.98f, 1f); // Mặt đất phủ tuyết trắng
+                // Lấy toàn bộ các material slot của MeshRenderer (slot 0 = Ground Sand, slot 1 = 34 GREEN-DARK-LPAD trên Vegetation)
+                Material[] instancedMats = mr.materials;
+                for (int i = 0; i < instancedMats.Length; i++)
+                {
+                    Material mat = instancedMats[i];
+                    if (mat == null) continue;
+                    string matName = mat.name;
 
-                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", winterTint);
-                    if (mat.HasProperty("_Color")) mat.color = winterTint;
+                    if (isGroundMesh && matName.Contains("GREEN"))
+                    {
+                        // Phủ tuyết trắng sáng lên toàn bộ mặt đất thảm cỏ ngoài rừng (34 GREEN-DARK-LPAD)
+                        SaveAndTintMaterial(mat, new Color(0.90f, 0.95f, 1.0f, 1f));
+                    }
+                    else if (isCrackedSand && matName.Contains("LPUP"))
+                    {
+                        // Phủ sương giá lạnh lên phần gờ đá Cracked Sand (atlas-LPUP) trước tường thành
+                        SaveAndTintMaterial(mat, new Color(0.76f, 0.86f, 0.96f, 1f));
+                    }
+                    else if (matName.Contains("Ground") || matName.Contains("Terrain") || matName.Contains("Sand") || matName.Contains("Path"))
+                    {
+                        // Mặt đất trong làng & lối đi phủ tuyết trắng
+                        SaveAndTintMaterial(mat, new Color(0.92f, 0.96f, 1.0f, 1f));
+                    }
+                    else if (matName.Contains("Rock"))
+                    {
+                        SaveAndTintMaterial(mat, new Color(0.70f, 0.82f, 0.92f, 1f));
+                    }
+                    else if (matName.Contains("LPTP"))
+                    {
+                        SaveAndTintMaterial(mat, new Color(0.85f, 0.92f, 0.98f, 1f));
+                    }
                 }
             }
         }
