@@ -176,7 +176,7 @@ PlayerSettings:
   androidMaxAspectRatio: 2.1
   androidMinAspectRatio: 1
   applicationIdentifier:
-    Android: com.UnityTechnologies.StarterAssetsThirdPerson
+    Android: com.llamacademy.prehistorictd
     Standalone: com.Unity-Technologies.Third-Person
   buildNumber:
     Standalone: 0
