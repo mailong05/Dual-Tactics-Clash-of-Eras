@@ -319,23 +319,8 @@ namespace LlamAcademy.Dinos.Utility
                     continue;
                 }
 
-                // Trong Chế độ Công Thành (Dino Assault) ở Pha Chuẩn Bị (Setup Phase):
-                // Ẩn thanh máu của các khủng long đang thả trong rừng để không gây rối mắt khi dàn quân.
-                // Khi bấm [XUẤT QUÂN] chuyển sang pha chiến đấu thì thanh máu khủng long sẽ tự động bật.
-                bool isAssaultSetup = RoundManagement.PrehistoricGameModeManager.Instance != null &&
-                                     RoundManagement.PrehistoricGameModeManager.Instance.CurrentMode == RoundManagement.PrehistoricGameMode.DinoAssault &&
-                                     RoundManagement.PrehistoricGameModeManager.Instance.AssaultPhase == RoundManagement.PrehistoricAssaultPhase.Setup;
-                bool isDinoUnit = keyValuePair.Key is Unit.Dino || keyValuePair.Key is Unit.PrehistoricDinoBase;
-                if (isAssaultSetup && isDinoUnit)
-                {
-                    if (keyValuePair.Value.gameObject.activeSelf)
-                    {
-                        keyValuePair.Value.gameObject.SetActive(false);
-                    }
-                    continue;
-                }
-
-                // Đảm bảo thanh máu của mọi công trình, chòi canh, cầu gỗ, rào cọc luôn hiển thị rõ ràng:
+                // Hiển thị thanh máu đồng bộ cho cả 4 loài khủng long (bao gồm Velociraptor, Pterodactyl, Ankylosaurus, T-Rex)
+                // ngay từ pha dàn trận (Setup Phase) lẫn khi giao tranh, cùng toàn bộ công trình và chòi canh:
                 if (!keyValuePair.Value.gameObject.activeSelf)
                 {
                     keyValuePair.Value.gameObject.SetActive(true);
