@@ -27,15 +27,39 @@ namespace LlamAcademy.Dinos.Editor
 
             string targetPath = Path.Combine(exportDir, PackageName);
 
-            // Các thư mục cốt lõi cần đóng gói
-            string[] assetPaths = new string[]
+            // Các thư mục & cấu hình cốt lõi cần đóng gói (bao gồm AndroidManifest, XR/AR, URP Settings, Animations, Models)
+            string[] candidatePaths = new string[]
             {
                 "Assets/LlamAcademy",
                 "Assets/Models",
                 "Assets/Prefabs",
                 "Assets/Resources",
-                "Assets/Stylized Lava Texture"
+                "Assets/Stylized Lava Texture",
+                "Assets/Animations",
+                "Assets/Audio",
+                "Assets/Config",
+                "Assets/Materials",
+                "Assets/PBRVelociraptor",
+                "Assets/Plugins",
+                "Assets/Settings",
+                "Assets/XR",
+                "Assets/InputSystem_Actions.inputactions",
+                "Assets/link.xml",
+                "Assets/UniversalRenderPipelineAsset.asset",
+                "Assets/UniversalRenderPipelineAsset_Renderer.asset",
+                "Assets/UniversalRenderPipelineGlobalSettings.asset"
             };
+
+            var validPaths = new System.Collections.Generic.List<string>();
+            foreach (string assetPath in candidatePaths)
+            {
+                string fullDiskPath = Path.Combine(projectRoot, assetPath.Replace('/', Path.DirectorySeparatorChar));
+                if (AssetDatabase.IsValidFolder(assetPath) || File.Exists(fullDiskPath))
+                {
+                    validPaths.Add(assetPath);
+                }
+            }
+            string[] assetPaths = validPaths.ToArray();
 
             Debug.Log($"<color=cyan>[Package Exporter]</color> Đang đóng gói assets sang: <b>{targetPath}</b> ...");
 
