@@ -12,7 +12,7 @@ namespace LlamAcademy.Dinos.Editor
     /// </summary>
     public static class PrehistoricPackageExporter
     {
-        private const string PackageName = "AdaptiveTowerDefense3D_CompletePackage.unitypackage";
+        private const string PackageName = "Dual-Tactics-Clash-Of-Eras_CompletePackage.unitypackage";
 
         [MenuItem("Prehistoric TD/📦 Xuất Unity Package Đồ Án (.unitypackage)...", priority = 98)]
         public static void ExportSubmissionPackage()

@@ -1,5 +1,5 @@
-# ==============================================================================
-# SCRIPT BUILD TU DONG DU AN ADAPTIVE TOWER DEFENSE 3D THANH FILE ANDROID (.APK)
+﻿# ==============================================================================
+# SCRIPT BUILD TU DONG DU AN DUAL TACTICS: CLASH OF ERAS THANH FILE ANDROID (.APK)
 # Mobile Deployment Tool (Assessment Rubric Item 3: 20 pts)
 # ==============================================================================
 param (
@@ -11,7 +11,7 @@ $ErrorActionPreference = "Stop"
 $projectPath = $PSScriptRoot
 
 Write-Host "================================================================" -ForegroundColor Cyan
-Write-Host "   PREHISTORIC TOWER DEFENSE 3D - ANDROID APK BUILD TOOL" -ForegroundColor Yellow
+Write-Host "   DUAL TACTICS: CLASH OF ERAS - ANDROID APK BUILD TOOL" -ForegroundColor Yellow
 Write-Host "================================================================" -ForegroundColor Cyan
 
 # 1. Tim duong dan Unity.exe

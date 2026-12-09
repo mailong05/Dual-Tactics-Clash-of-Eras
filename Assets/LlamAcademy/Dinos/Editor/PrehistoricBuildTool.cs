@@ -12,7 +12,7 @@ namespace LlamAcademy.Dinos.Editor
 {
     public class PrehistoricBuildWindow : EditorWindow
     {
-        private string _OutputPath = "Builds/Windows/AdaptiveTowerDefense3D.exe";
+        private string _OutputPath = "Builds/Windows/Dual-Tactics-Clash-Of-Eras.exe";
         private bool _IsDevBuild = false;
         private bool _AutoRunAfterBuild = true;
         private bool _OpenFolderAfterBuild = true;
@@ -30,7 +30,7 @@ namespace LlamAcademy.Dinos.Editor
         {
             if (string.IsNullOrEmpty(_OutputPath))
             {
-                _OutputPath = Path.Combine(Directory.GetCurrentDirectory(), "Builds", "Windows", "AdaptiveTowerDefense3D.exe");
+                _OutputPath = Path.Combine(Directory.GetCurrentDirectory(), "Builds", "Windows", "Dual-Tactics-Clash-Of-Eras.exe");
             }
             else if (!Path.IsPathRooted(_OutputPath))
             {
@@ -41,7 +41,7 @@ namespace LlamAcademy.Dinos.Editor
         private void OnGUI()
         {
             GUILayout.Space(10);
-            EditorGUILayout.LabelField("🦖 CÔNG CỤ XUẤT GAME ADAPTIVE TOWER DEFENSE 3D (.EXE)", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("🦖 CÔNG CỤ XUẤT GAME DUAL TACTICS: CLASH OF ERAS (.EXE)", EditorStyles.boldLabel);
             EditorGUILayout.HelpBox("Tool này sẽ biên dịch toàn bộ gameplay, 3D model, animation, âm thanh và giao diện thành 1 file .exe độc lập chạy siêu mượt trên Windows để bạn dễ dàng test và gửi người khác chơi thử.", MessageType.Info);
             GUILayout.Space(10);
 
@@ -53,7 +53,7 @@ namespace LlamAcademy.Dinos.Editor
             {
                 string dir = Path.GetDirectoryName(_OutputPath);
                 string file = Path.GetFileName(_OutputPath);
-                string selected = EditorUtility.SaveFilePanel("Chọn nơi lưu file .exe", dir, string.IsNullOrEmpty(file) ? "AdaptiveTowerDefense3D.exe" : file, "exe");
+                string selected = EditorUtility.SaveFilePanel("Chọn nơi lưu file .exe", dir, string.IsNullOrEmpty(file) ? "Dual-Tactics-Clash-Of-Eras.exe" : file, "exe");
                 if (!string.IsNullOrEmpty(selected))
                 {
                     _OutputPath = selected;
@@ -134,7 +134,7 @@ namespace LlamAcademy.Dinos.Editor
     public static class PrehistoricBuildTool
     {
         public const string DEFAULT_SCENE_PATH = "Assets/LlamAcademy/Dinos/Scenes/Dinos.unity";
-        public const string DEFAULT_EXE_NAME = "AdaptiveTowerDefense3D.exe";
+        public const string DEFAULT_EXE_NAME = "Dual-Tactics-Clash-Of-Eras.exe";
         public static bool IsBuilding { get; private set; } = false;
 
         public static string GetDefaultOutputPath()
@@ -354,7 +354,7 @@ namespace LlamAcademy.Dinos.Editor
         private static void ConfigurePlayerSettings()
         {
             PlayerSettings.companyName = "3ChangLinh";
-            PlayerSettings.productName = "Adaptive Tower Defense 3D";
+            PlayerSettings.productName = "Dual Tactics - Clash of Eras";
             PlayerSettings.defaultScreenWidth = 1920;
             PlayerSettings.defaultScreenHeight = 1080;
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
