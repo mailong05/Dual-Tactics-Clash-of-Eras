@@ -1,10 +1,10 @@
 /* ============================================================================
  * CHỈ MỤC DÒNG CODE (PrehistoricGameplayManager - ĐIỀU PHỐI WAVE & DÙNG KẾT QUẢ DEEP)
- * - Line 1969-2032: Bắt đầu wave & chạy 5s đếm ngược AI phân tích bản đồ (StartNextWave)
- * - Line 2034-2192: Sinh khủng long ra sân & kích hoạt đột biến map Lửa/Băng (SpawnWaveRoutine)
- * - Line 2194-2218: Chọn nguồn tạo wave ưu tiên Deep Learning (GenerateWaveComposition)
- * - Line 2311-2407: TRỰC TIẾP DÙNG KẾT QUẢ DEEP LEARNING -> Chia tỷ lệ Velociraptor/Pterodactyl/Ankylosaurus
- * - Line 2415-2514: Gửi thưởng/phạt về Q-Learning khi quái chết hoặc chạm căn cứ
+ * - Line 1977-2040: Bắt đầu wave & chạy 5s đếm ngược AI phân tích bản đồ (StartNextWave)
+ * - Line 2042-2200: Sinh khủng long ra sân & kích hoạt đột biến map Lửa/Băng (SpawnWaveRoutine)
+ * - Line 2202-2226: Chọn nguồn tạo wave ưu tiên Deep Learning (GenerateWaveComposition)
+ * - Line 2319-2418: TRỰC TIẾP DÙNG KẾT QUẢ DEEP LEARNING -> Chia tỷ lệ Velociraptor/Pterodactyl/Ankylosaurus
+ * - Line 2426-2525: Gửi thưởng/phạt về Q-Learning khi quái chết hoặc chạm căn cứ
  * ============================================================================ */
 
 using System;
