@@ -773,9 +773,12 @@ namespace LlamAcademy.Dinos.RoundManagement
                 bool isBridge = n.StartsWith("Bridge_Tribal", StringComparison.OrdinalIgnoreCase) ||
                                 n.StartsWith("Ramp_Tribal", StringComparison.OrdinalIgnoreCase);
 
-                bool isTower = n.Contains("Big Tower with Platform") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal");
-                bool isArch = n.StartsWith("Arch Entry Wall", StringComparison.OrdinalIgnoreCase) || n.Contains("Overhead_Arch") || n.Contains("Arch_Entry");
-                bool isHut = n.Contains("Hut_Tribal") || n.Contains("Tribal_Tent") || (n.Contains("Hut") && !n.Contains("HealthBar"));
+                bool isTower = (n.Contains("Big Tower") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal") || n.Contains("Watchtower"))
+                               && !n.Contains("HealthBar") && !n.Contains("(Clone)");
+                bool isArch = (n.StartsWith("Arch Entry Wall", StringComparison.OrdinalIgnoreCase) || n.Contains("Overhead_Arch") || n.Contains("Arch_Entry"))
+                              && !n.Contains("HealthBar") && !n.Contains("(Clone)");
+                bool isHut = (n.Contains("Hut_Tribal") || n.Contains("Tribal_Tent") || n.Contains("Hut") || n.Contains("Tent"))
+                             && !n.Contains("HealthBar") && !n.Contains("(Clone)");
 
                 // Kiểm tra trực tiếp tên hoặc đối tượng nằm trong nhóm tường thành / rào chắn
                 bool isChildOfFortress = false;
@@ -1063,9 +1066,12 @@ namespace LlamAcademy.Dinos.RoundManagement
                 bool isBridge = n.StartsWith("Bridge_Tribal", StringComparison.OrdinalIgnoreCase) ||
                                 n.StartsWith("Ramp_Tribal", StringComparison.OrdinalIgnoreCase);
 
-                bool isTower = n.Contains("Big Tower with Platform") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal");
-                bool isArch = n.StartsWith("Arch Entry Wall", StringComparison.OrdinalIgnoreCase) || n.Contains("Overhead_Arch") || n.Contains("Arch_Entry");
-                bool isHut = n.Contains("Hut_Tribal") || n.Contains("Tribal_Tent") || (n.Contains("Hut") && !n.Contains("HealthBar"));
+                bool isTower = (n.Contains("Big Tower") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal") || n.Contains("Watchtower"))
+                               && !n.Contains("HealthBar") && !n.Contains("(Clone)");
+                bool isArch = (n.StartsWith("Arch Entry Wall", StringComparison.OrdinalIgnoreCase) || n.Contains("Overhead_Arch") || n.Contains("Arch_Entry"))
+                              && !n.Contains("HealthBar") && !n.Contains("(Clone)");
+                bool isHut = (n.Contains("Hut_Tribal") || n.Contains("Tribal_Tent") || n.Contains("Hut") || n.Contains("Tent"))
+                             && !n.Contains("HealthBar") && !n.Contains("(Clone)");
                 bool isFence = n.Contains("Plank_Defenses") ||
                                n.Contains("Wall_Segment") || n.Contains("Flank_Barricade") ||
                                n.Contains("Perimeter_Barricade") || n.Contains("Custom_Perimeter") ||
@@ -1153,13 +1159,14 @@ namespace LlamAcademy.Dinos.RoundManagement
                 Collider[] allCols = t.GetComponentsInChildren<Collider>(true);
                 foreach (var c in allCols) if (c != null) c.enabled = true;
 
-                // Cấu hình NavMeshObstacle: không carve cho cầu sông
+                // Cấu hình NavMeshObstacle: bật carving cho hàng rào, nhà lều (Hut/Tent) và chòi canh (Tower)
+                // để khủng long KHÔNG BAO GIỜ đi xuyên qua vật thể trên lộ trình mà phải đi vòng hoặc tấn công phá hủy!
                 if (!isBridge)
                 {
                     UnityEngine.AI.NavMeshObstacle obs = t.GetComponent<UnityEngine.AI.NavMeshObstacle>();
                     if (obs == null) obs = t.gameObject.AddComponent<UnityEngine.AI.NavMeshObstacle>();
                     obs.enabled = true;
-                    obs.carving = isFence;
+                    obs.carving = isFence || isHut || isTower;
                     obs.carveOnlyStationary = false;
                     if (bc != null)
                     {
@@ -1580,6 +1587,7 @@ namespace LlamAcademy.Dinos.RoundManagement
 
                 // 1. Vô hiệu hóa toàn bộ tường chắn/chòi mặc định của cảnh cho chế độ TD tự do mazing TRƯỚC TIÊN
                 DeactivateDefaultSceneBarricades();
+                ConfigureAllVillageFortifications(_CurrentWave);
                 EnsureScenicBridgeWatchtowers();
 
                 // 2. Cấu hình va chạm và AI nhận diện chướng ngại vật cho toàn bộ tường do người chơi đặt (Clone)
@@ -2329,51 +2337,54 @@ namespace LlamAcademy.Dinos.RoundManagement
             int bossCount = (waveIndex == 8 || waveIndex == 9) ? 1 : (waveIndex >= 10 ? 2 : 0);
             int normalCount = Mathf.Max(4, totalMonsters - bossCount);
 
-            // 3. Phân bổ xác suất Softmax từng loài khủng long
+            // 3. Phân bổ xác suất Softmax từng loài khủng long — TÔN TRỌNG TRỰC TIẾP KẾT QUẢ SUY LUẬN DEEP LEARNING!
             float runnerProb = pred.ArchetypeDistribution != null && pred.ArchetypeDistribution.Length > 0 ? pred.ArchetypeDistribution[0] : 0.65f;
             float flyerProb = pred.ArchetypeDistribution != null && pred.ArchetypeDistribution.Length > 1 ? pred.ArchetypeDistribution[1] : 0.20f;
             float tankProb = pred.ArchetypeDistribution != null && pred.ArchetypeDistribution.Length > 2 ? pred.ArchetypeDistribution[2] : 0.15f;
+
+            float probSum = runnerProb + flyerProb + tankProb;
+            if (probSum > 0.0001f)
+            {
+                runnerProb /= probSum;
+                flyerProb /= probSum;
+                tankProb /= probSum;
+            }
+            else
+            {
+                runnerProb = 0.6f; flyerProb = 0.2f; tankProb = 0.2f;
+            }
 
             int raptorCount;
             int pteroCount;
             int ankylCount;
 
-            if (pred.WallCount == 0)
-            {
-                // CĂN CỨ MỞ (0 TƯỜNG):
-                // Tối ưu bầy Velociraptor tốc độ cao + né đòn chạy thẳng vào làng (tránh spam Thiết Giáp không cần thiết)
-                if (waveIndex == 1)
-                {
-                    raptorCount = normalCount;
-                    pteroCount = 0;
-                    ankylCount = 0;
-                }
-                else if (waveIndex == 2)
-                {
-                    pteroCount = Mathf.RoundToInt(normalCount * Mathf.Clamp(flyerProb, 0.1f, 0.25f));
-                    ankylCount = 0;
-                    raptorCount = Mathf.Max(3, normalCount - pteroCount);
-                }
-                else
-                {
-                    float sum = runnerProb + flyerProb + tankProb;
-                    if (sum > 0f) { runnerProb /= sum; flyerProb /= sum; tankProb /= sum; }
-                    float cappedTank = Mathf.Min(tankProb, 0.15f);
-                    pteroCount = Mathf.RoundToInt(normalCount * Mathf.Clamp(flyerProb, 0.15f, 0.30f));
-                    ankylCount = Mathf.RoundToInt(normalCount * cappedTank);
-                    raptorCount = Mathf.Max(3, normalCount - (pteroCount + ankylCount));
-                }
-            }
-            else
+            if (pred.WallCount > 0)
             {
                 // CĂN CỨ MÊ CUNG (NGƯỜI CHƠI XÂY TƯỜNG):
                 // Deep Learning kích hoạt NGAY LẬP TỨC chiến thuật khắc chế:
                 // Tăng quái bay (vượt tường) và thiết giáp (phá tường), giảm runner
-                float sum = runnerProb + flyerProb + tankProb;
-                if (sum > 0f) { runnerProb /= sum; flyerProb /= sum; tankProb /= sum; }
                 pteroCount = Mathf.Max(1, Mathf.RoundToInt(normalCount * flyerProb));
                 ankylCount = Mathf.Max(1, Mathf.RoundToInt(normalCount * tankProb));
-                raptorCount = Mathf.Max(2, normalCount - (pteroCount + ankylCount));
+                raptorCount = Mathf.Max(1, normalCount - (pteroCount + ankylCount));
+            }
+            else
+            {
+                // CĂN CỨ MỞ (0 TƯỜNG):
+                // Vẫn tôn trọng 100% kết quả suy luận Deep Learning!
+                // VD: Nếu người chơi xây 4 Pháo Cối AoE (0 tường) và Deep Learning dự đoán 48% Thiết Giáp Ankylosaurus -> lập tức sinh Thiết Giáp ngay từ Đợt 1!
+                ankylCount = (tankProb >= 0.18f) ? Mathf.Max(1, Mathf.RoundToInt(normalCount * tankProb)) : 0;
+                pteroCount = (flyerProb >= 0.18f) ? Mathf.Max(1, Mathf.RoundToInt(normalCount * flyerProb)) : 0;
+                raptorCount = Mathf.Max(1, normalCount - (pteroCount + ankylCount));
+
+                // Nếu tổng làm tròn vượt quá normalCount, cắt giảm theo thứ tự giữ nguyên loài chủ đạo mà Deep Learning chọn
+                while (raptorCount + pteroCount + ankylCount > normalCount)
+                {
+                    if (raptorCount > 1 && runnerProb <= tankProb && runnerProb <= flyerProb) raptorCount--;
+                    else if (pteroCount > 1 && flyerProb <= tankProb) pteroCount--;
+                    else if (ankylCount > 1) ankylCount--;
+                    else if (raptorCount > 1) raptorCount--;
+                    else break;
+                }
             }
 
             // Đảm bảo tổng số lượng bù đắp nếu làm tròn bị thiếu
@@ -3446,7 +3457,8 @@ namespace LlamAcademy.Dinos.RoundManagement
                 RestoreAllVillageBarricades();
             }
 
-            // Đảm bảo cấu hình va chạm và chướng ngại vật cho tường người chơi đặt
+            // Đảm bảo cấu hình va chạm, máu, thanh máu và NavMeshObstacle cho toàn bộ công trình làng (Chòi, Lều, Cầu) & tường người chơi đặt
+            ConfigureAllVillageFortifications(_CurrentWave);
             ConfigureAllCustomBarricades();
             EnsureScenicFortressWalkways();
             EnsureVillageBridgesDestructible();
