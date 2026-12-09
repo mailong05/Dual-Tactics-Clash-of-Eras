@@ -1,3 +1,13 @@
+/* ============================================================================
+ * CHỈ MỤC DÒNG CODE (PrehistoricTacticsNet - MÔ HÌNH DEEP LEARNING)
+ * - Line 29-51  : Kiến trúc mạng nơ-ron (16 input -> 32 -> 16 -> 3 đầu ra)
+ * - Line 95-119 : Khởi tạo trọng số He (Kaiming) & Xavier (ResetToHeInitialization)
+ * - Line 166-230: Lan truyền xuôi Forward() -> Softmax đội hình, chiến thuật & Value
+ * - Line 257-393: Lan truyền ngược TrainStep() -> Học & cập nhật trọng số bằng SGD
+ * - Line 414-425: Kiểm tra tính hợp lệ trọng số với căn cứ 0 tường (IsSaneForZeroWalls)
+ * - Line 448-518: Lưu & nạp bộ trọng số JSON (SaveWeights / LoadWeights)
+ * ============================================================================ */
+
 using System;
 using System.IO;
 using UnityEngine;

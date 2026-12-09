@@ -1,3 +1,15 @@
+/* ============================================================================
+ * CHỈ MỤC DÒNG CODE (PrehistoricNeuralDirector - NHẠC TRƯỞNG AI TỔNG)
+ * - Line 51, 137-172 : Khai báo INPUT_DIM = 16, TacticsNet & tham số Q-Learning
+ * - Line 431-455     : Nạp trọng số đã train từ pretrained_tactics_weights.json
+ * - Line 575-705     : Trích xuất & chuẩn hóa 16 tham số thực địa [0..1] (ExtractNormalizedFeatures)
+ * - Line 715-861     : Suy luận Predict() (Deep Forward + Q-Learning + DDA)
+ * - Line 933-1021    : Sinh lời giải thích chiến thuật XAI (GenerateTacticalRationale)
+ * - Line 1037-1230   : Q-Learning chọn 3 cổng xuất quân & học từ DeadlinessHeatmap
+ * - Line 1238-1324   : Online RL Fine-Tuning -> Tinh chỉnh trọng số sau mỗi wave thật (RecordWaveOutcome)
+ * - Line 1384-1608   : AI phòng thủ Làng trong chế độ Công Thành (GetAssaultDefenseTelemetry)
+ * ============================================================================ */
+
 using System;
 
 using System.Collections.Generic;

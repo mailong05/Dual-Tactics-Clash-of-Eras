@@ -1,3 +1,13 @@
+/* ============================================================================
+ * CHỈ MỤC DÒNG CODE (FastForwardOfflineTrainer - TRAIN 500 VÁN OFFLINE)
+ * - Line 34     : Cấu hình số tập huấn luyện giả lập (DEFAULT_EPISODES = 500)
+ * - Line 85-128 : Chạy sẵn lịch sử 500 ván lúc khởi động cho biểu đồ XAI (F1)
+ * - Line 184-300: Vòng lặp huấn luyện 500 ván (TrainEpisodesRoutine) & lưu JSON
+ * - Line 302-385: Sinh ngẫu nhiên 6 kịch bản phòng thủ 16 tham số (GenerateRandomPlayerDefense)
+ * - Line 411-575: Bộ giả lập giao tranh toán học & tính điểm Reward (SimulateCombatOutcome)
+ * - Line 604-627: Xuất log 500 episodes ra file CSV (ExportTrainingLogToCSV)
+ * ============================================================================ */
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -293,10 +303,11 @@ namespace LlamAcademy.Dinos.AI
         {
             float[] s = new float[16];
 
+            //(bịa ra 6 kiểu sân phòng thủ mẫu)
             // Archetype of player layout (0 = Pure Archer 0-Wall, 1 = AoE Heavy, 2 = Heavy Maze, 3 = Flank Asymmetry, 4 = Balanced, 5 = Bare Open Base 0-Wall)
             int layoutType = rnd.Next(6);
 
-            // Default defense metrics
+            // Default defense metrics 
             s[0] = (float)(0.2 + rnd.NextDouble() * 0.7);            // Gold
             s[1] = (float)(0.4 + rnd.NextDouble() * 0.6);            // Base HP
             s[2] = Mathf.Clamp01((float)episode / DEFAULT_EPISODES); // Wave progression

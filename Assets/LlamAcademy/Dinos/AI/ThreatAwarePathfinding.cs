@@ -1,3 +1,12 @@
+/* ============================================================================
+ * CHỈ MỤC DÒNG CODE (ThreatAwarePathfinding - AI DẪN ĐƯỜNG A* & THREAT GRID)
+ * - Line 33-40  : 5 trạng thái hành vi chiến thuật (Trực diện, Bọc sườn, Xung phong, Biển quái, Phá tường)
+ * - Line 144-150: Cấu hình lưới ma trận đe dọa Threat Grid 64x64 (InitializeGrid tại Line 204-238)
+ * - Line 244-395: Quét tầm bắn tháp & tường để tính ThreatScore từng ô (RecalculateThreatField)
+ * - Line 419-560: Phân tích đội hình 1 lần trong 5s đếm ngược & lập lộ trình (AnalyzeDefenseLayoutOnce)
+ * - Line 683-914: Thuật toán Threat-Aware A* né hỏa lực / bọc sườn / phá tường (FindThreatAwarePathInternal)
+ * ============================================================================ */
+
 using System;
 using System.Collections.Generic;
 using LlamAcademy.Dinos.Unit;
