@@ -1,17 +1,17 @@
 # ==============================================================================
-# SCRIPT BUILD TU DONG DU AN ADAPTIVE TOWER DEFENSE 3D THANH FILE .EXE
+# SCRIPT BUILD TU DONG DU AN DUAL TACTICS: CLASH OF ERAS THANH FILE .EXE
 # ==============================================================================
 param (
     [switch]$Run,
     [switch]$Dev,
-    [string]$OutputPath = "Builds\Windows\AdaptiveTowerDefense3D.exe"
+    [string]$OutputPath = "Builds\Windows\Dual-Tactics-Clash-Of-Eras.exe"
 )
 
 $ErrorActionPreference = "Stop"
 $projectPath = $PSScriptRoot
 
 Write-Host "================================================================" -ForegroundColor Cyan
-Write-Host "   PREHISTORIC TOWER DEFENSE 3D - WINDOWS EXE BUILD TOOL" -ForegroundColor Yellow
+Write-Host "   DUAL TACTICS: CLASH OF ERAS - WINDOWS EXE BUILD TOOL" -ForegroundColor Yellow
 Write-Host "================================================================" -ForegroundColor Cyan
 
 # 1. Tim duong dan Unity.exe

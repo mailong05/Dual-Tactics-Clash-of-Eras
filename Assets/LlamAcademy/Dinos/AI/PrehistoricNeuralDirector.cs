@@ -1,3 +1,15 @@
+/* ============================================================================
+ * CHỈ MỤC DÒNG CODE (PrehistoricNeuralDirector - NHẠC TRƯỞNG AI TỔNG)
+ * - Line 51, 137-172 : Khai báo INPUT_DIM = 16, TacticsNet & tham số Q-Learning
+ * - Line 431-455     : Nạp trọng số đã train từ pretrained_tactics_weights.json
+ * - Line 589-760     : Đếm tường thực tế (CountPlayerPlacedWalls) & chuẩn hóa 16 tham số [0..1] (ExtractNormalizedFeatures)
+ * - Line 770-882     : Suy luận Predict() (Deep Forward + Q-Learning + DDA)
+ * - Line 953-1042    : Sinh lời giải thích chiến thuật XAI theo số liệu thật (GenerateTacticalRationale)
+ * - Line 1058-1251   : Q-Learning chọn 3 cổng xuất quân & học từ DeadlinessHeatmap
+ * - Line 1259-1345   : Online RL Fine-Tuning -> Tinh chỉnh trọng số sau mỗi wave thật (RecordWaveOutcome)
+ * - Line 1405-1629   : AI phòng thủ Làng trong chế độ Công Thành (GetAssaultDefenseTelemetry)
+ * ============================================================================ */
+
 using System;
 
 using System.Collections.Generic;
@@ -560,6 +572,66 @@ namespace LlamAcademy.Dinos.AI
 
         /// </summary>
 
+        // Lưu số lượng công trình thực tế (chưa bị Clamp01) để XAI Rationale hiển thị chính xác 100% số lượng trên sân
+        private int _rawArchCount = 0;
+        private int _rawBallCount = 0;
+        private int _rawCataCount = 0;
+        private int _rawTeslaCount = 0;
+        private int _rawFrostCount = 0;
+        private int _rawTrapCount = 0;
+        private int _rawWallCount = 0;
+        private int _rawTotalDps = 0;
+
+        /// <summary>
+        /// Đếm chính xác toàn bộ tường/rào chắn do người chơi đặt (kể cả qua Wall (Clone) lẫn PlayerPlacedTowerMarker / TowerSO.IsWall).
+        /// </summary>
+        private int CountPlayerPlacedWalls()
+        {
+            HashSet<GameObject> counted = new HashSet<GameObject>();
+
+            var allWalls = FindObjectsByType<Wall>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int w = 0; w < allWalls.Length; w++)
+            {
+                if (allWalls[w] == null || !allWalls[w].gameObject.activeInHierarchy || allWalls[w].Health <= 0) continue;
+                string wName = allWalls[w].gameObject.name;
+                if (wName.Contains("(Clone)") || allWalls[w].GetComponent<PlayerPlacedTowerMarker>() != null)
+                {
+                    counted.Add(allWalls[w].gameObject);
+                }
+            }
+
+            var markers = FindObjectsByType<PlayerPlacedTowerMarker>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int m = 0; m < markers.Length; m++)
+            {
+                if (markers[m] == null || !markers[m].gameObject.activeInHierarchy) continue;
+                GameObject go = markers[m].gameObject;
+                if (counted.Contains(go)) continue;
+
+                if (go.TryGetComponent(out Unit.Unit u) && u.Health <= 0) continue;
+
+                bool isWallTower = false;
+                if (u != null && u.UnitType is Config.TowerSO tso && tso.IsWall)
+                {
+                    isWallTower = true;
+                }
+                else
+                {
+                    string n = go.name.ToLowerInvariant();
+                    if (n.Contains("barricade") || n.Contains("wall") || n.Contains("palisade") || n.Contains("rào") || n.Contains("cọc"))
+                    {
+                        isWallTower = true;
+                    }
+                }
+
+                if (isWallTower)
+                {
+                    counted.Add(go);
+                }
+            }
+
+            return counted.Count;
+        }
+
         public float[] ExtractNormalizedFeatures(int waveNumber)
 
         {
@@ -627,34 +699,7 @@ namespace LlamAcademy.Dinos.AI
             f[8] = Mathf.Clamp01(traps.Length / 8f);
 
             // 9: Barricades & walls count do người chơi đặt (0..12)
-
-            var allWalls = FindObjectsByType<Wall>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-
-            int activeWallCount = 0;
-
-            for (int w = 0; w < allWalls.Length; w++)
-
-            {
-
-                if (allWalls[w] != null && allWalls[w].gameObject.activeInHierarchy)
-
-                {
-
-                    string wName = allWalls[w].gameObject.name;
-
-                    // Chỉ tính các tường do người chơi xây thêm trong trận (các bản Clone)
-
-                    if (wName.Contains("(Clone)"))
-
-                    {
-
-                        activeWallCount++;
-
-                    }
-
-                }
-
-            }
+            int activeWallCount = CountPlayerPlacedWalls();
 
             f[9] = Mathf.Clamp01(activeWallCount / 12f);
 
@@ -663,6 +708,16 @@ namespace LlamAcademy.Dinos.AI
             float totalDps = (archers.Length * 18f) + (ballistas.Length * 40f) + (catapults.Length * 35f) + (teslas.Length * 45f);
 
             f[10] = Mathf.Clamp01(totalDps / 300f);
+
+            // Lưu lại giá trị thực tế chưa bị Clamp01 để XAI hiển thị đúng số lượng thật trên bản đồ
+            _rawArchCount = archers.Length;
+            _rawBallCount = ballistas.Length;
+            _rawCataCount = catapults.Length;
+            _rawTeslaCount = teslas.Length;
+            _rawFrostCount = frosts.Length;
+            _rawTrapCount = traps.Length;
+            _rawWallCount = activeWallCount;
+            _rawTotalDps = Mathf.RoundToInt(totalDps);
 
             // 11: Dynamic Difficulty Adjustment (Player Skill Rating 0..1)
             f[11] = _PlayerSkillRating;
@@ -708,31 +763,8 @@ namespace LlamAcademy.Dinos.AI
 
             float[] input = ExtractNormalizedFeatures(waveNumber);
 
-            // Đếm số lượng tường do người chơi xây dựng thực tế
-
-            var allWalls = FindObjectsByType<Wall>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-
-            int wallCount = 0;
-
-            for (int w = 0; w < allWalls.Length; w++)
-
-            {
-
-                if (allWalls[w] != null && allWalls[w].gameObject.activeInHierarchy)
-
-                {
-
-                    // Chỉ tính các tường do người chơi xây trong trận (các bản Clone)
-
-                    // KHÔNG tính các tường/cầu gỗ mặc định của cảnh
-
-                    string wName = allWalls[w].gameObject.name;
-
-                    if (wName.Contains("(Clone)")) wallCount++;
-
-                }
-
-            }
+            // Đếm số lượng tường do người chơi xây dựng thực tế (đồng bộ 100% với ExtractNormalizedFeatures)
+            int wallCount = _rawWallCount;
 
             // =========================================================================
             // SUY LUẬN MẠNG NƠ-RON PREHISTORIC TACTICS NET (FORWARD INFERENCE PASS)
@@ -922,13 +954,13 @@ namespace LlamAcademy.Dinos.AI
         {
             List<string> reasons = new List<string>();
 
-            int archCount = Mathf.RoundToInt(input[3] * 10f);
-            int ballCount = Mathf.RoundToInt(input[4] * 6f);
-            int cataCount = Mathf.RoundToInt(input[5] * 4f);
-            int teslaCount = Mathf.RoundToInt(input[6] * 4f);
-            int frostCount = Mathf.RoundToInt(input[7] * 6f);
-            int trapCount = Mathf.RoundToInt(input[8] * 8f);
-            int totalDps = Mathf.RoundToInt(input[10] * 300f);
+            int archCount = _rawArchCount;
+            int ballCount = _rawBallCount;
+            int cataCount = _rawCataCount;
+            int teslaCount = _rawTeslaCount;
+            int frostCount = _rawFrostCount;
+            int trapCount = _rawTrapCount;
+            int totalDps = _rawTotalDps;
 
             int velPct = Mathf.RoundToInt(archProbs[0] * 100f);
             int flyPct = Mathf.RoundToInt(archProbs[1] * 100f);
@@ -966,7 +998,8 @@ namespace LlamAcademy.Dinos.AI
             }
             else
             {
-                reasons.Add($"🛡️ <b>[CĂN CỨ MÊ CUNG - {wallCount} TƯỜNG]:</b> Phát hiện <b>{wallCount} tường rào</b> chặn đường (~{totalDps} DPS hỏa lực) -> Chuyển đối trọng sang <b>{flyPct}% Quái Bay Pterodactyl</b> vượt tường & <b>{tankPct}% Thiết Giáp Ankylosaurus</b> húc phá chướng ngại vật!");
+                string aoeDetail = (cataCount + teslaCount >= 2) ? $", {cataCount} Pháo Cối & {teslaCount} Tổ Sét" : "";
+                reasons.Add($"🛡️ <b>[CĂN CỨ MÊ CUNG - {wallCount} TƯỜNG]:</b> Phát hiện <b>{wallCount} tường rào</b> chặn đường{aoeDetail} (~{totalDps} DPS hỏa lực) -> Chuyển đối trọng sang <b>{flyPct}% Quái Bay Pterodactyl</b> vượt tường & <b>{tankPct}% Thiết Giáp Ankylosaurus</b> húc phá chướng ngại vật!");
             }
 
             if (frostCount >= 2)

@@ -1,3 +1,11 @@
+# ============================================================================
+# CHỈ MỤC DÒNG CODE (model.py - DEEP LEARNING PYTORCH TRÊN CLOUD)
+# - Line 29-83  : Kiến trúc mạng PyTorch PrehistoricTacticsNet (12 -> 64 -> 3 heads)
+# - Line 86-118 : Nạp checkpoint tactics_model.pth trong TacticalAIDirector
+# - Line 119-149: Chuẩn hóa 12 đặc trưng trận đấu từ Unity Telemetry (extract_features)
+# - Line 151-361: Suy luận Cloud & tính tỷ trọng khắc chế trả về game (predict)
+# ============================================================================
+
 """
 PrehistoricTacticsNet - Deep Learning Model for Adaptive Tower Defense AI Director
 Trained Neural Network predicting counter-strategies against player defense layouts.

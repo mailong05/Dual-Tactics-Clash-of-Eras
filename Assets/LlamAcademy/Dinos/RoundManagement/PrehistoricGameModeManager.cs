@@ -8,6 +8,8 @@ using LlamAcademy.Dinos.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+
+//    LINE 252 :       // 1. Tower Defense Components
 namespace LlamAcademy.Dinos.RoundManagement
 {
     public enum PrehistoricGameMode
@@ -175,7 +177,23 @@ namespace LlamAcademy.Dinos.RoundManagement
                 }
                 if (Keyboard.current.f11Key.wasPressedThisFrame)
                 {
-                    Screen.fullScreen = !Screen.fullScreen;
+                    // Tránh xung đột 2 lần bấm F11 cùng 1 frame với PrehistoricGameplayManager ở chế độ Thủ Thành
+                    if (_CurrentMode == PrehistoricGameMode.DinoAssault || PrehistoricGameplayManager.Instance == null)
+                    {
+                        if (PrehistoricGameplayManager.Instance != null)
+                        {
+                            PrehistoricGameplayManager.Instance.ToggleFullscreen();
+                        }
+                        else
+                        {
+                            bool targetFs = !Screen.fullScreen;
+                            if (targetFs)
+                                Screen.SetResolution(Screen.currentResolution.width, Screen.currentResolution.height, FullScreenMode.FullScreenWindow);
+                            else
+                                Screen.SetResolution(1280, 720, FullScreenMode.Windowed);
+                            Screen.fullScreen = targetFs;
+                        }
+                    }
                 }
             }
 
@@ -806,7 +824,19 @@ namespace LlamAcademy.Dinos.RoundManagement
                 string fsLabel = Screen.fullScreen ? "<b>⛶ CỬA SỔ [F11]</b>" : "<b>⛶ FULLSCREEN [F11]</b>";
                 if (GUI.Button(fsRect, fsLabel))
                 {
-                    Screen.fullScreen = !Screen.fullScreen;
+                    if (PrehistoricGameplayManager.Instance != null)
+                    {
+                        PrehistoricGameplayManager.Instance.ToggleFullscreen();
+                    }
+                    else
+                    {
+                        bool targetFs = !Screen.fullScreen;
+                        if (targetFs)
+                            Screen.SetResolution(Screen.currentResolution.width, Screen.currentResolution.height, FullScreenMode.FullScreenWindow);
+                        else
+                            Screen.SetResolution(1280, 720, FullScreenMode.Windowed);
+                        Screen.fullScreen = targetFs;
+                    }
                 }
             }
             GUI.backgroundColor = Color.white;

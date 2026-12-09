@@ -326,22 +326,46 @@ namespace LlamAcademy.Dinos.Utility
                     keyValuePair.Value.gameObject.SetActive(true);
                 }
 
-                Vector3 unitPos = keyValuePair.Key.Transform.position;
-                float centerX = unitPos.x;
-                float centerZ = unitPos.z;
-                float topY = unitPos.y;
-                bool hasBounds = false;
+                Unit.Unit unit = keyValuePair.Key;
+                Vector3 unitPos = unit.Transform.position;
+                Vector3 targetPos;
 
-                Renderer[] allRends = keyValuePair.Key.GetComponentsInChildren<Renderer>();
-                if (allRends != null && allRends.Length > 0)
+                // Với các đơn vị di chuyển / có animation xương (Khủng long & Chiến binh NPC):
+                // Neo thanh máu trực tiếp theo Transform.position + độ cao cố định thay vì Renderer.bounds động
+                // để triệt tiêu 100% hiện tượng thanh máu rung giật do vỗ cánh, quật đuôi, bước chạy hoặc hạt lửa/băng!
+                bool isAnimatedMovingUnit = (unit is PrehistoricDinoBase) || (unit is Dino) || (unit is FlyingUnit) || (unit is Enemy.Defender);
+                if (isAnimatedMovingUnit)
                 {
-                    Bounds b = new Bounds();
-                    bool first = true;
-                    for (int rIdx = 0; rIdx < allRends.Length; rIdx++)
+                    float fixedHeight = 2.6f;
+                    if (unit is BossDino) fixedHeight = 5.6f;
+                    else if (unit is SiegeDino) fixedHeight = 3.2f;
+                    else if (unit is FlyingUnit) fixedHeight = 2.6f;
+                    else if (unit is Enemy.Defender) fixedHeight = 2.4f;
+
+                    if (keyValuePair.Value.FollowOffset.y > fixedHeight)
                     {
-                        Renderer r = allRends[rIdx];
-                        if (r != null && r.enabled && r.gameObject.activeInHierarchy)
+                        fixedHeight = keyValuePair.Value.FollowOffset.y;
+                    }
+                    targetPos = new Vector3(unitPos.x, unitPos.y + fixedHeight, unitPos.z);
+                }
+                else
+                {
+                    // Với công trình tĩnh (Chòi, Lều, Tháp, Tường, Cầu): đo Renderer.bounds bỏ qua Particle/Trail
+                    float centerX = unitPos.x;
+                    float centerZ = unitPos.z;
+                    float topY = unitPos.y;
+                    bool hasBounds = false;
+
+                    Renderer[] allRends = unit.GetComponentsInChildren<Renderer>();
+                    if (allRends != null && allRends.Length > 0)
+                    {
+                        Bounds b = new Bounds();
+                        bool first = true;
+                        for (int rIdx = 0; rIdx < allRends.Length; rIdx++)
                         {
+                            Renderer r = allRends[rIdx];
+                            if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                            if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
                             if (first)
                             {
                                 b = r.bounds;
@@ -352,37 +376,35 @@ namespace LlamAcademy.Dinos.Utility
                                 b.Encapsulate(r.bounds);
                             }
                         }
+                        if (!first)
+                        {
+                            centerX = b.center.x;
+                            centerZ = b.center.z;
+                            topY = b.max.y;
+                            hasBounds = true;
+                        }
                     }
-                    if (!first)
+
+                    if (!hasBounds)
                     {
-                        centerX = b.center.x;
-                        centerZ = b.center.z;
-                        topY = b.max.y;
-                        hasBounds = true;
+                        Collider col = unit.GetComponentInChildren<Collider>();
+                        if (col != null)
+                        {
+                            centerX = col.bounds.center.x;
+                            centerZ = col.bounds.center.z;
+                            topY = col.bounds.max.y;
+                            hasBounds = true;
+                        }
                     }
-                }
 
-                if (!hasBounds)
-                {
-                    Collider col = keyValuePair.Key.GetComponentInChildren<Collider>();
-                    if (col != null)
+                    float targetY = hasBounds ? (topY + 0.65f) : (unitPos.y + 2.0f);
+                    if (keyValuePair.Value.FollowOffset != Vector3.zero)
                     {
-                        centerX = col.bounds.center.x;
-                        centerZ = col.bounds.center.z;
-                        topY = col.bounds.max.y;
-                        hasBounds = true;
+                        targetY = Mathf.Max(targetY, unitPos.y + keyValuePair.Value.FollowOffset.y);
                     }
+                    targetPos = new Vector3(centerX, targetY, centerZ);
                 }
 
-                // Luôn đảm bảo thanh máu nằm nổi bật trên đỉnh thực tế của mô hình (topY + 0.65f)
-                // và tối thiểu bằng unitPos.y + FollowOffset.y, loại bỏ hoàn toàn hiện tượng thanh máu bị chìm bên trong model chòi/lều
-                float targetY = hasBounds ? (topY + 0.65f) : (unitPos.y + 2.0f);
-                if (keyValuePair.Value.FollowOffset != Vector3.zero)
-                {
-                    targetY = Mathf.Max(targetY, unitPos.y + keyValuePair.Value.FollowOffset.y);
-                }
-
-                Vector3 targetPos = new Vector3(centerX, targetY, centerZ);
                 keyValuePair.Value.transform.position = targetPos;
 
                 if (cam != null)

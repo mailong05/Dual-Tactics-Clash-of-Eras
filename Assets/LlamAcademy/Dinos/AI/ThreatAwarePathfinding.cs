@@ -1,3 +1,12 @@
+/* ============================================================================
+ * CHỈ MỤC DÒNG CODE (ThreatAwarePathfinding - AI DẪN ĐƯỜNG A* & THREAT GRID)
+ * - Line 33-40  : 5 trạng thái hành vi chiến thuật (Trực diện, Bọc sườn, Xung phong, Biển quái, Phá tường)
+ * - Line 144-150: Cấu hình lưới ma trận đe dọa Threat Grid 64x64 (InitializeGrid tại Line 204-238)
+ * - Line 244-418: Quét tầm bắn tháp & tường để tính ThreatScore từng ô (RecalculateThreatField)
+ * - Line 442-583: Phân tích đội hình 1 lần trong 5s đếm ngược & lập lộ trình (AnalyzeDefenseLayoutOnce)
+ * - Line 706-921: Thuật toán Threat-Aware A* né hỏa lực / bọc sườn / phá tường (FindThreatAwarePathInternal)
+ * ============================================================================ */
+
 using System;
 using System.Collections.Generic;
 using LlamAcademy.Dinos.Unit;
@@ -374,6 +383,29 @@ namespace LlamAcademy.Dinos.AI
                 }
             }
 
+            // Cập nhật nhanh trạng thái hỏa lực trung lộ ngay khi đặt/bán tháp trong Building Phase
+            // để đường Heatmap A* và chú giải luôn phản ánh đúng thực tế theo thời gian thực
+            _cachedCenterThreat = 0f;
+            _cachedTowersCoveringCenter = 0;
+            Vector3 centerCheck = new Vector3(0f, 0f, -8f);
+            foreach (var unit in allUnits)
+            {
+                if (unit == null || !unit.gameObject.activeInHierarchy || unit.Health <= 0) continue;
+                if (unit is PrehistoricDinoBase || unit is Dino || unit is FlyingUnit || unit is PrehistoricVillageBase || unit is Wall) continue;
+                bool isOffTower = (unit is ArcherTower || unit is BallistaTower || unit is CatapultTower || unit is TeslaTower || unit is FrostTower);
+                if (!isOffTower) continue;
+                float dCenter = Vector2.Distance(new Vector2(unit.transform.position.x, unit.transform.position.z), new Vector2(centerCheck.x, centerCheck.z));
+                if (dCenter <= 22.0f)
+                {
+                    _cachedTowersCoveringCenter++;
+                    if (unit is CatapultTower) _cachedCenterThreat += 35f;
+                    else if (unit is BallistaTower) _cachedCenterThreat += 30f;
+                    else if (unit is ArcherTower || unit is TeslaTower) _cachedCenterThreat += 25f;
+                    else _cachedCenterThreat += 20f;
+                }
+            }
+            _cachedIsCenterHeavy = (_cachedTowersCoveringCenter >= 2 && _cachedCenterThreat >= 45.0f);
+
             // Nếu đang khóa lộ trình ở chế độ Công Thành (giữ cố định bản đồ tác chiến), 
             // không thông báo vẽ lại đường khiến LineRenderer bị nhảy giật
             if (IsAssaultPathsLocked && RoundManagement.PrehistoricGameModeManager.Instance != null &&
@@ -532,7 +564,10 @@ namespace LlamAcademy.Dinos.AI
 
             _cachedLeftFlankerPath = FindThreatAwarePathInternal(leftSpawn, basePos, DinoAISpeciesType.VelociraptorFlanker, leftConstraint);
             _cachedRightFlankerPath = FindThreatAwarePathInternal(rightSpawn, basePos, DinoAISpeciesType.VelociraptorFlanker, rightConstraint);
-            _cachedFlankerPath = _cachedRightFlankerPath != null && _cachedRightFlankerPath.Count > 0 ? _cachedRightFlankerPath : _cachedLeftFlankerPath;
+            // Ở chế độ Thủ Thành: _cachedFlankerPath là lộ trình A* tự do chọn cánh Xanh Lá an toàn nhất (khớp 100% đường Xanh Lam trên Heatmap)
+            _cachedFlankerPath = isAssaultMode
+                ? (_cachedRightFlankerPath != null && _cachedRightFlankerPath.Count > 0 ? _cachedRightFlankerPath : _cachedLeftFlankerPath)
+                : FindThreatAwarePathInternal(spawnPos, basePos, DinoAISpeciesType.VelociraptorFlanker, FlankLaneConstraint.None);
             _cachedTankerPath = FindThreatAwarePathInternal(centerSpawn, basePos, DinoAISpeciesType.AnkylosaurusTanker, FlankLaneConstraint.CenterCorridor);
 
             _cachedDirectRushPath = new List<Vector3>
@@ -581,30 +616,24 @@ namespace LlamAcademy.Dinos.AI
 
             if (species == DinoAISpeciesType.VelociraptorFlanker)
             {
-                // Ở chế độ Công Thành hoặc khi chiến thuật là né tháp: phân rõ nhánh Cánh Trái / Cánh Phải theo vị trí xuất phát
-                if (isAssault || CurrentWaveTacticalStrategy == DinoTacticalBehavior.FlankerEvasion)
+                if (isAssault)
                 {
-                    bool pickLeft = isAssault
-                        ? (startPos.HasValue ? startPos.Value.x >= 0f : UnityEngine.Random.value < 0.5f)
-                        : (startPos.HasValue ? startPos.Value.x < 0f : UnityEngine.Random.value < 0.5f);
-
+                    // Chế độ Công Thành: phân rõ 2 cánh Trái / Phải theo vị trí xuất phát
+                    bool pickLeft = startPos.HasValue ? startPos.Value.x >= 0f : UnityEngine.Random.value < 0.5f;
                     if (pickLeft && _cachedLeftFlankerPath != null && _cachedLeftFlankerPath.Count > 0)
-                    {
                         return new List<Vector3>(_cachedLeftFlankerPath);
-                    }
                     if (!pickLeft && _cachedRightFlankerPath != null && _cachedRightFlankerPath.Count > 0)
-                    {
                         return new List<Vector3>(_cachedRightFlankerPath);
-                    }
                     if (_cachedLeftFlankerPath != null && _cachedLeftFlankerPath.Count > 0)
-                    {
                         return new List<Vector3>(_cachedLeftFlankerPath);
-                    }
                     if (_cachedRightFlankerPath != null && _cachedRightFlankerPath.Count > 0)
-                    {
                         return new List<Vector3>(_cachedRightFlankerPath);
-                    }
-                    if (_cachedFlankerPath != null && _cachedFlankerPath.Count > 0)
+                }
+                else
+                {
+                    // Chế độ Thủ Thành: bám sát ĐÚNG lộ trình Xanh Lam bọc sườn né tháp đã chốt trên Heatmap
+                    if ((_cachedIsCenterHeavy || CurrentWaveTacticalStrategy == DinoTacticalBehavior.FlankerEvasion || GetMaxThreatScore() > 20f)
+                        && _cachedFlankerPath != null && _cachedFlankerPath.Count > 0)
                     {
                         return new List<Vector3>(_cachedFlankerPath);
                     }
@@ -684,22 +713,23 @@ namespace LlamAcademy.Dinos.AI
                 case DinoAISpeciesType.VelociraptorFlanker:
                     bool isCenterHeavy = IsCenterEntranceHeavyThreat();
                     bool enforceWingFlank = laneConstraint == FlankLaneConstraint.PositiveXWing || laneConstraint == FlankLaneConstraint.NegativeXWing;
-                    if (isCenterHeavy || enforceWingFlank)
+                    if (isCenterHeavy || enforceWingFlank || GetMaxThreatScore() > 20f)
                     {
-                        // BỌC SƯỜN NÉ THÁP: tách rõ hai cánh và ưu tiên mép sườn thay vì dồn hết về một bên
-                        wThreat = 6.5f;
-                        wWall = 18.0f;
+                        // BỌC SƯỜN NÉ THÁP: ưu tiên tuyệt đối né vùng Đỏ/Vàng (DPS cao), tự động chọn hành lang Xanh lá an toàn nhất
+                        wThreat = 18.0f;
+                        wWall = 4.5f;
                     }
                     else
                     {
                         // HỎA LỰC YẾU HOẶC KHÔNG CÓ THÁP: XUNG PHONG BẦY ĐÀN theo trung lộ
-                        wThreat = 0.5f;
+                        wThreat = 1.5f;
                         wWall = 1.2f;
                     }
                     break;
                 case DinoAISpeciesType.AnkylosaurusTanker:
-                    wThreat = 0.25f;
-                    wWall = 0.15f;
+                    // Thiết Giáp Đục Phá: chịu đòn tốt, tiến thẳng trục trung lộ phá tường/cầu mở đường
+                    wThreat = 0.05f;
+                    wWall = 0.04f;
                     break;
                 case DinoAISpeciesType.PterodactylFlyer:
                     wThreat = 1.1f;
@@ -818,9 +848,9 @@ namespace LlamAcademy.Dinos.AI
                             {
                                 flankBonusPenalty += 22f;
                             }
-                            if (neighbor.WorldPos.x >= 9.0f && neighbor.WorldPos.x <= 24.5f)
+                            if (neighbor.WorldPos.x >= 9.0f && neighbor.WorldPos.x <= 24.5f && neighbor.ThreatScore < 15f)
                             {
-                                threatFactor *= 0.35f;
+                                threatFactor *= 0.5f;
                             }
                         }
                         else if (laneConstraint == FlankLaneConstraint.NegativeXWing)
@@ -833,9 +863,9 @@ namespace LlamAcademy.Dinos.AI
                             {
                                 flankBonusPenalty += 22f;
                             }
-                            if (neighbor.WorldPos.x >= -25.5f && neighbor.WorldPos.x <= -9.0f)
+                            if (neighbor.WorldPos.x >= -25.5f && neighbor.WorldPos.x <= -9.0f && neighbor.ThreatScore < 15f)
                             {
-                                threatFactor *= 0.35f;
+                                threatFactor *= 0.5f;
                             }
                         }
                         else if (laneConstraint == FlankLaneConstraint.CenterCorridor)
@@ -847,34 +877,17 @@ namespace LlamAcademy.Dinos.AI
                         }
                         else if (species == DinoAISpeciesType.VelociraptorFlanker)
                         {
-                            bool isCenterHeavy = IsCenterEntranceHeavyThreat();
-                            if (isCenterHeavy)
+                            // Để Threat-Aware A* hoàn toàn tự do so sánh ThreatScore thực tế giữa cánh Trái (-X) và cánh Phải (+X),
+                            // TUYỆT ĐỐI không ép cứng về một bên hoặc giảm nhẹ phạt vùng Đỏ.
+                            // Chỉ cộng thêm phạt bổ sung khi đi vào ô có hỏa lực cao để đường Bọc Sườn luôn vòng qua vùng Xanh Lá!
+                            if (neighbor.ThreatScore > 25f)
                             {
-                                bool isLeftWing = startPos.x >= 0f;
-
-                                // Khi còn ở ngoài sông (Z > 2.0f), ưu tiên né tim đường (X: -4.5..4.5) để tránh hỏa lực tập trung
-                                if (neighbor.WorldPos.z > 2.0f && Mathf.Abs(neighbor.WorldPos.x) < 4.5f)
-                                {
-                                    flankBonusPenalty += 25f;
-                                }
-
-                                // Khuyến khích di chuyển men theo hành lang sườn tương ứng
-                                if (isLeftWing && neighbor.WorldPos.x >= 5.0f && neighbor.WorldPos.x <= 16.0f)
-                                {
-                                    threatFactor *= 0.3f;
-                                }
-                                else if (!isLeftWing && neighbor.WorldPos.x >= -16.0f && neighbor.WorldPos.x <= -5.0f)
-                                {
-                                    threatFactor *= 0.3f;
-                                }
+                                flankBonusPenalty += neighbor.ThreatScore * 0.85f;
                             }
-                            else
+                            else if (!IsCenterEntranceHeavyThreat() && neighbor.ThreatScore < 5f && Mathf.Abs(neighbor.WorldPos.x) <= 6.0f)
                             {
-                                // Hỏa lực mỏng hoặc trung lộ trống: Khuyến khích chạy thẳng trục trung lộ
-                                if (Mathf.Abs(neighbor.WorldPos.x) <= 6.0f)
-                                {
-                                    threatFactor *= 0.4f;
-                                }
+                                // Trung lộ thực sự trống (vùng Xanh Lá): cho phép xung phong thẳng trung lộ
+                                threatFactor *= 0.6f;
                             }
                         }
 
