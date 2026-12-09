@@ -577,13 +577,27 @@ namespace LlamAcademy.Dinos.AI
                     }
                     ApplyLineColors(_tankerLine, TankerStartColor, TankerEndColor);
 
-                    // 1. Calculate Flanker Path (Velociraptor adapts: Flanker if heavy threat, Swarm Rush down center if weak threat)
-                    List<Vector3> flankerPath = ThreatAwarePathfinding.Instance.FindThreatAwarePath(spawnPos, basePos, DinoAISpeciesType.VelociraptorFlanker);
-                    DrawLinePath(_flankerLine, flankerPath, 0.40f);
+                    // Nếu đang trong CombatPhase hoặc TacticalCountdown (AI đã chốt chiến thuật 5s):
+                    // Giữ cố định đúng lộ trình đã khóa (CachedFlankerPath & CachedTankerPath) để không bị nhảy giật và khớp 100% đường khủng long chạy!
+                    bool isWaveLocked = RoundManagement.PrehistoricGameplayManager.Instance != null &&
+                                        (RoundManagement.PrehistoricGameplayManager.Instance.CurrentPhase == RoundManagement.PrehistoricWavePhase.CombatPhase ||
+                                         RoundManagement.PrehistoricGameplayManager.Instance.CurrentPhase == RoundManagement.PrehistoricWavePhase.TacticalCountdown) &&
+                                        ThreatAwarePathfinding.Instance.HasAnalyzedThisWave;
 
-                    // 2. Calculate Tanker Path (Ankylosaurus charges through walls directly)
-                    List<Vector3> tankerPath = ThreatAwarePathfinding.Instance.FindThreatAwarePath(spawnPos, basePos, DinoAISpeciesType.AnkylosaurusTanker);
-                    DrawLinePath(_tankerLine, tankerPath, 0.50f);
+                    if (isWaveLocked)
+                    {
+                        DrawLinePath(_flankerLine, ThreatAwarePathfinding.Instance.CachedFlankerPath, 0.40f);
+                        DrawLinePath(_tankerLine, ThreatAwarePathfinding.Instance.CachedTankerPath, 0.50f);
+                    }
+                    else
+                    {
+                        // Pha Xây Dựng (BuildingPhase): tự do tính lại tức thì mỗi khi người chơi đặt/bán tháp
+                        List<Vector3> flankerPath = ThreatAwarePathfinding.Instance.FindThreatAwarePath(spawnPos, basePos, DinoAISpeciesType.VelociraptorFlanker, FlankLaneConstraint.None);
+                        DrawLinePath(_flankerLine, flankerPath, 0.40f);
+
+                        List<Vector3> tankerPath = ThreatAwarePathfinding.Instance.FindThreatAwarePath(spawnPos, basePos, DinoAISpeciesType.AnkylosaurusTanker, FlankLaneConstraint.CenterCorridor);
+                        DrawLinePath(_tankerLine, tankerPath, 0.50f);
+                    }
                 }
             }
             catch (System.Exception ex)

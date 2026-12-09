@@ -1,10 +1,10 @@
 /* ============================================================================
  * CHỈ MỤC DÒNG CODE (PrehistoricGameplayManager - ĐIỀU PHỐI WAVE & DÙNG KẾT QUẢ DEEP)
- * - Line 1954-2017: Bắt đầu wave & chạy 5s đếm ngược AI phân tích bản đồ (StartNextWave)
- * - Line 2019-2171: Sinh khủng long ra sân & kích hoạt đột biến map Lửa/Băng (SpawnWaveRoutine)
- * - Line 2173-2197: Chọn nguồn tạo wave ưu tiên Deep Learning (GenerateWaveComposition)
- * - Line 2290-2386: TRỰC TIẾP DÙNG KẾT QUẢ DEEP LEARNING -> Chia tỷ lệ Velociraptor/Pterodactyl/Ankylosaurus
- * - Line 2394-2493: Gửi thưởng/phạt về Q-Learning khi quái chết hoặc chạm căn cứ
+ * - Line 1969-2032: Bắt đầu wave & chạy 5s đếm ngược AI phân tích bản đồ (StartNextWave)
+ * - Line 2034-2192: Sinh khủng long ra sân & kích hoạt đột biến map Lửa/Băng (SpawnWaveRoutine)
+ * - Line 2194-2218: Chọn nguồn tạo wave ưu tiên Deep Learning (GenerateWaveComposition)
+ * - Line 2311-2407: TRỰC TIẾP DÙNG KẾT QUẢ DEEP LEARNING -> Chia tỷ lệ Velociraptor/Pterodactyl/Ankylosaurus
+ * - Line 2415-2514: Gửi thưởng/phạt về Q-Learning khi quái chết hoặc chạm căn cứ
  * ============================================================================ */
 
 using System;
@@ -1726,16 +1726,31 @@ namespace LlamAcademy.Dinos.RoundManagement
 
         public void ToggleFullscreen()
         {
-            Screen.fullScreen = !Screen.fullScreen;
-            if (Screen.fullScreen)
+            // Lưu ý: Trong Unity, thay đổi Screen.fullScreen có hiệu lực vào cuối frame (bất đồng bộ),
+            // nên PHẢI lưu targetFullscreen vào biến cục bộ thay vì đọc lại Screen.fullScreen ngay dòng sau!
+            bool targetFullscreen = !Screen.fullScreen;
+            if (targetFullscreen)
             {
-                Resolution currentRes = Screen.currentResolution;
-                Screen.SetResolution(currentRes.width, currentRes.height, FullScreenMode.FullScreenWindow);
+                int desktopW = Display.main != null ? Display.main.systemWidth : Screen.currentResolution.width;
+                int desktopH = Display.main != null ? Display.main.systemHeight : Screen.currentResolution.height;
+                Screen.SetResolution(desktopW, desktopH, FullScreenMode.FullScreenWindow);
+                Screen.fullScreen = true;
                 ShowAnnouncement("🖥 ĐÃ BẬT CHẾ ĐỘ TOÀN MÀN HÌNH (FULLSCREEN)", 2.5f);
             }
             else
             {
-                ShowAnnouncement("🪟 ĐÃ CHUYỂN VỀ CHẾ ĐỘ CỬA SỔ (WINDOWED)", 2.5f);
+                int desktopW = Display.main != null ? Display.main.systemWidth : Screen.currentResolution.width;
+                int desktopH = Display.main != null ? Display.main.systemHeight : Screen.currentResolution.height;
+                int winW = Mathf.Clamp(Mathf.RoundToInt(desktopW * 0.8f), 1024, 1280);
+                int winH = Mathf.Clamp(Mathf.RoundToInt(winW * 9f / 16f), 576, 720);
+                if (winH > desktopH - 80)
+                {
+                    winH = Mathf.Max(576, desktopH - 80);
+                    winW = Mathf.RoundToInt(winH * 16f / 9f);
+                }
+                Screen.SetResolution(winW, winH, FullScreenMode.Windowed);
+                Screen.fullScreen = false;
+                ShowAnnouncement($"🪟 ĐÃ CHUYỂN VỀ CHẾ ĐỘ CỬA SỔ ({winW}x{winH})", 2.5f);
             }
         }
 
@@ -2120,11 +2135,17 @@ namespace LlamAcademy.Dinos.RoundManagement
                     {
                         dinoBase.EnsureOnNavMesh(25f);
                         dinoBase.ConfigureNavMeshAgent();
+                        dinoBase.InitializeOrAdvanceTacticalWaypoints();
                         if (dinoBase.Agent != null && dinoBase.Agent.isOnNavMesh)
                         {
                             dinoBase.Agent.isStopped = false;
                             dinoBase.Agent.updateRotation = true;
-                            dinoBase.Agent.SetDestination(targetPos);
+                            // Xuất phát đi ngay theo waypoint chiến thuật (Xanh Lam bọc sườn / Cam Đỏ đục phá) thay vì chạy thẳng giữa
+                            var preWaypoints = AI.ThreatAwarePathfinding.HasInstance
+                                ? AI.ThreatAwarePathfinding.Instance.GetPrecomputedWaypoints(dinoBase.AISpeciesType, spawnPos)
+                                : null;
+                            Vector3 firstTarget = (preWaypoints != null && preWaypoints.Count > 0) ? preWaypoints[0] : targetPos;
+                            dinoBase.Agent.SetDestination(firstTarget);
                         }
                     }
                     else if (spawned.TryGetComponent(out Unit.FlyingUnit flyComp))

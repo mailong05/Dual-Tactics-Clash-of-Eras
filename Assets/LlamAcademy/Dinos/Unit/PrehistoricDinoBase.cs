@@ -2158,7 +2158,11 @@ namespace LlamAcademy.Dinos.Unit
 
                     Agent.isStopped = false;
 
-                    Agent.SetDestination(TargetBase.position);
+                    InitializeOrAdvanceTacticalWaypoints();
+                    Vector3 initDest = (_TacticalWaypoints != null && _TacticalWaypoints.Count > _CurrentWaypointIndex)
+                        ? _TacticalWaypoints[_CurrentWaypointIndex]
+                        : TargetBase.position;
+                    Agent.SetDestination(initDest);
 
                 }
 
