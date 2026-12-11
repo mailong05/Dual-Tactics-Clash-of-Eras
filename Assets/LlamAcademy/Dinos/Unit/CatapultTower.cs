@@ -7,10 +7,10 @@ namespace LlamAcademy.Dinos.Unit
     public class CatapultTower : Unit
     {
         [Header("Catapult Mechanics")]
-        [SerializeField] private float AttackRange = 20.0f;
+        [SerializeField] private float AttackRange = 16.5f;
         [SerializeField] private float MinRange = 3.5f;
         [SerializeField] private float FireInterval = 3.0f;
-        [SerializeField] private int ExplosionDamage = 50;
+        [SerializeField] private int ExplosionDamage = 85;
         public void SetDamage(int dmg) => ExplosionDamage = dmg;
         [SerializeField] private float ExplosionRadius = 4.0f;
         [SerializeField] private LayerMask EnemyLayers;
@@ -31,7 +31,7 @@ namespace LlamAcademy.Dinos.Unit
         protected override void Start()
         {
             base.Start();
-            AttackRange = 28.0f;
+            AttackRange = 16.5f;
             if (EnemyLayers.value == 0)
             {
                 EnemyLayers = (1 << 8) | (1 << 7) | LayerMask.GetMask("Dinos", "Default");

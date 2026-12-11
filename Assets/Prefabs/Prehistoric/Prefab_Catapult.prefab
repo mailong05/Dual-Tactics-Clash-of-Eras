@@ -51,10 +51,10 @@ MonoBehaviour:
   <UnitType>k__BackingField: {fileID: 11400000, guid: 9cb762a8352bc0046886365fa1af2ce7, type: 2}
   AttackRadius: {fileID: 0}
   HealthBar: {fileID: 0}
-  AttackRange: 14
+  AttackRange: 16.5
   MinRange: 3.5
   FireInterval: 3
-  ExplosionDamage: 50
+  ExplosionDamage: 85
   ExplosionRadius: 4
   EnemyLayers:
     serializedVersion: 2

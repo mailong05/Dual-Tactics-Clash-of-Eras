@@ -65,7 +65,7 @@ namespace LlamAcademy.Dinos.Unit
             }
             BuildingDamageMultiplier = 5.2f;
             AttackDamage = 75;
-            MaxHealth = (UnitType != null && UnitType.Health > 0) ? UnitType.Health : 3800;
+            MaxHealth = (UnitType != null && UnitType.Health > 0) ? UnitType.Health : 2200;
             Health = MaxHealth;
             GoldReward = 45;
 
@@ -85,8 +85,8 @@ namespace LlamAcademy.Dinos.Unit
 
         public override void TakeDamage(int damage)
         {
-            // Lớp giáp xương dày giảm 20% sát thương nhận vào
-            int reducedDamage = Mathf.Max(1, Mathf.RoundToInt(damage * 0.8f));
+            // Lớp giáp xương giảm 10% sát thương nhận vào
+            int reducedDamage = Mathf.Max(1, Mathf.RoundToInt(damage * 0.9f));
             base.TakeDamage(reducedDamage);
         }
 

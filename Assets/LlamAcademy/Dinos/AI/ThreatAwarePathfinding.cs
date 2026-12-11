@@ -311,8 +311,8 @@ namespace LlamAcademy.Dinos.AI
                 }
                 else if (unit is CatapultTower || unitName.Contains("catapult"))
                 {
-                    attackRange = 20f;
-                    dps = 60f;
+                    attackRange = 16.5f;
+                    dps = 75f;
                 }
                 else if (unit is TeslaTower || unitName.Contains("tesla"))
                 {

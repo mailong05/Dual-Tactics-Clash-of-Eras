@@ -648,13 +648,6 @@ namespace LlamAcademy.Dinos.RoundManagement
             GUILayout.BeginVertical();
             GUILayout.BeginHorizontal();
             GUILayout.Label($"<b><size=17><color=#FF6644>🥩 THỨC ĂN (MEAT): {food}</color></size></b>");
-            GUILayout.FlexibleSpace();
-            GUI.backgroundColor = new Color(0.18f, 0.75f, 0.45f, 1f);
-            if (GUILayout.Button("<b>+200 Thịt</b>", GUILayout.Width(88), GUILayout.Height(24)))
-            {
-                if (spawner != null) spawner.ResourcesToSpend += 200;
-            }
-            GUI.backgroundColor = Color.white;
             GUILayout.EndHorizontal();
 
             // Hiển thị trực quan máu Căn Cứ Làng mục tiêu
@@ -1546,7 +1539,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                     // Tùy biến sát thương chiến đấu theo từng loại vũ khí
                     if (spawned.TryGetComponent(out Unit.CatapultTower ct))
                     {
-                        ct.SetDamage(Mathf.RoundToInt(50 * levelDmgMult));
+                        ct.SetDamage(Mathf.RoundToInt(85 * levelDmgMult));
                     }
                     else if (spawned.TryGetComponent(out Unit.BallistaTower bt))
                     {

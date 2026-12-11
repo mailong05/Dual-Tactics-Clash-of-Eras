@@ -24,15 +24,16 @@ namespace LlamAcademy.Dinos.Unit
             base.Awake();
             ConfigureNavMeshAgent();
 
-            // Cự ly tấn công 5.0m và stoppingDistance 3.2m chuẩn xác cho T-Rex (cổ và đầu vươn dài ~3.5m):
-            // Triệt tiêu 100% hiện tượng mõm và đầu khủng long đâm xuyên qua tường rào hoặc đứng quá xa không cắn tới!
+            // Cự ly tấn công 5.0m; dùng stoppingDistance nhỏ (0.25m) & tắt autoBraking để T-Rex KHÔNG bị phanh khựng lại
+            // trước mỗi waypoint hoặc đứng kẹt ngoài tầm cắn (cự ly dừng cận chiến đã do PrehistoricDinoBase quản lý trực tiếp)
             AttackRange = 5.0f;
             if (Agent != null)
             {
                 Agent.speed = 5.2f;
                 Agent.acceleration = 28f;
                 Agent.angularSpeed = 420f;
-                Agent.stoppingDistance = 3.2f;
+                Agent.stoppingDistance = 0.25f;
+                Agent.autoBraking = false;
             }
 
             MaxHealth = (UnitType != null && UnitType.Health > 0) ? UnitType.Health : 8500;
@@ -122,8 +123,8 @@ namespace LlamAcademy.Dinos.Unit
                 ModelAnimator.SetTrigger("Roar");
             }
 
-            // 3. Cho T-Rex đứng gầm trong 1.5s rồi lập tức tiếp tục hành quân mượt mà
-            StartCoroutine(BossRoarPauseRoutine(1.5f));
+            // 3. Cho T-Rex gầm gọn trong 0.65s rồi lập tức tiếp tục hành quân mượt mà (không đứng đơ lâu)
+            StartCoroutine(BossRoarPauseRoutine(0.65f));
 
             // Stun các tháp xung quanh
             Collider[] nearbyTowers = Physics.OverlapSphere(transform.position, RoarRadius, TowerLayers);
@@ -207,16 +208,11 @@ namespace LlamAcademy.Dinos.Unit
 
             _isRoaring = false;
 
-            // Sau khi gầm xong, hồi phục di chuyển và tiếp tục bám theo lộ trình hướng về Nhà chính
+            // Sau khi gầm xong, hồi phục di chuyển mượt mà (để PrehistoricDinoBase tự điều phối waypoint chiến thuật, không tranh chấp SetDestination)
             if (Agent != null && Agent.isOnNavMesh && Health > 0)
             {
                 Agent.isStopped = false;
                 Agent.updateRotation = true;
-
-                if (TargetBase != null)
-                {
-                    Agent.SetDestination(TargetBase.position);
-                }
             }
         }
     }

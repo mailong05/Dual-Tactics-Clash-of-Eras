@@ -2416,24 +2416,27 @@ namespace LlamAcademy.Dinos.Unit
                 _LastPathCalcTime = 0f;
                 // Khóa quét rào chắn phụ trong 3.5s: Buộc khủng long xông thẳng qua lỗ hổng tiến về Nhà chính!
                 _IgnoreSideObstaclesTimer = 3.5f;
-                // Giải phóng ngay lập tức khủng long bị kẹt tại vị trí công trình vừa sụp đổ:
-                if (Agent != null && Agent.enabled && Agent.isOnNavMesh)
+                // Giải phóng ngay lập tức khủng long sau khi công trình sụp đổ (chỉ Warp khi thực sự bị văng khỏi NavMesh để tránh giật vị trí T-Rex!)
+                if (Agent != null && Agent.enabled)
                 {
-                    if (NavMesh.SamplePosition(transform.position, out NavMeshHit unstickHit, 3.5f, NavMesh.AllAreas))
+                    if (!Agent.isOnNavMesh && NavMesh.SamplePosition(transform.position, out NavMeshHit unstickHit, 3.5f, NavMesh.AllAreas))
                     {
                         Agent.Warp(unstickHit.position);
                     }
-                    Agent.isStopped = false;
-                    Agent.updateRotation = true;
-                    // Lập tức tiếp tục bám theo lộ trình lane/heatmap đã khai thông hướng về căn cứ
-                    InitializeOrAdvanceTacticalWaypoints();
-                    if (_TacticalWaypoints != null && _TacticalWaypoints.Count > _CurrentWaypointIndex)
+                    if (Agent.isOnNavMesh)
                     {
-                        Agent.SetDestination(_TacticalWaypoints[_CurrentWaypointIndex]);
-                    }
-                    else if (TargetBase != null)
-                    {
-                        Agent.SetDestination(TargetBase.position);
+                        Agent.isStopped = false;
+                        Agent.updateRotation = true;
+                        // Lập tức tiếp tục bám theo lộ trình lane/heatmap đã khai thông hướng về căn cứ
+                        InitializeOrAdvanceTacticalWaypoints();
+                        if (_TacticalWaypoints != null && _TacticalWaypoints.Count > _CurrentWaypointIndex)
+                        {
+                            Agent.SetDestination(_TacticalWaypoints[_CurrentWaypointIndex]);
+                        }
+                        else if (TargetBase != null)
+                        {
+                            Agent.SetDestination(TargetBase.position);
+                        }
                     }
                 }
             }
@@ -2564,7 +2567,7 @@ namespace LlamAcademy.Dinos.Unit
                         Vector3 standoffDir = (transform.position - closestPoint);
                         standoffDir.y = 0;
                         if (standoffDir.sqrMagnitude < 0.01f) standoffDir = -transform.forward;
-                        float safeMargin = isBoss ? 3.8f : (isSiege ? 3.0f : Mathf.Max(agentRadius + 1.2f, AttackRange * 0.92f));
+                        float safeMargin = isBoss ? 2.6f : (isSiege ? 2.4f : Mathf.Max(agentRadius + 1.0f, AttackRange * 0.85f));
                         Vector3 standoffPoint = closestPoint + standoffDir.normalized * safeMargin;
                         if (NavMesh.SamplePosition(standoffPoint, out NavMeshHit standHit, 2.5f, NavMesh.AllAreas))
                         {
