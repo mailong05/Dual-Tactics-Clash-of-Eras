@@ -91,6 +91,13 @@ namespace LlamAcademy.Dinos.Player
             {
                 CinemachineCamera.LookAt = CinemachineCamera.Follow;
             }
+
+            // Tự động đảm bảo MobileTouchController luôn tồn tại trong Scene để thao tác vuốt 1 ngón lướt camera
+            // và chụm/xoay 2 ngón hoạt động 100% trên Android/Mobile!
+            if (Mobile.MobileTouchController.Instance == null && FindFirstObjectByType<Mobile.MobileTouchController>() == null)
+            {
+                gameObject.AddComponent<Mobile.MobileTouchController>();
+            }
         }
 
         private void OnDestroy()
@@ -153,19 +160,22 @@ namespace LlamAcademy.Dinos.Player
             HandleKeyboardMovement();
             HandleCameraOrbit();
 
-            if (EnableMouseDrag)
+            if (!Mobile.MobileUIHelper.IsMobile)
             {
-                HandleMouseDrag();
-            }
+                if (EnableMouseDrag)
+                {
+                    HandleMouseDrag();
+                }
 
-            if (EnableZoom)
-            {
-                HandleMouseZoom();
-            }
+                if (EnableZoom)
+                {
+                    HandleMouseZoom();
+                }
 
-            if (EnableEdgeScroll && !_IsMouseDragging)
-            {
-                HandleEdgeScroll();
+                if (EnableEdgeScroll && !_IsMouseDragging)
+                {
+                    HandleEdgeScroll();
+                }
             }
 
             // Smooth Zoom Interpolation

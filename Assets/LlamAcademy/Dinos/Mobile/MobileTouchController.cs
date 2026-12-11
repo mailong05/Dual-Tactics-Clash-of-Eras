@@ -73,6 +73,12 @@ namespace LlamAcademy.Dinos.Mobile
             if (!IsMobileDevice && !MobileUIHelper.IsMobile) return;
             if (AR.ARTabletopController.Instance != null && AR.ARTabletopController.Instance.IsUsingRealARFoundation) return;
 
+            if (UI.PrehistoricUIModalManager.IsAnyModalOpen() || UI.PrehistoricMainMenu.IsAnyMenuOrAuthOpen)
+            {
+                _ignoredTouchId = -1;
+                return;
+            }
+
             var touches = Touch.activeTouches;
             if (touches.Count == 0)
             {
@@ -81,10 +87,15 @@ namespace LlamAcademy.Dinos.Mobile
             }
 
             bool isPlacingTower = TowerPlacer.Instance != null && TowerPlacer.Instance.ActiveTower != null;
-            bool isPlacingDino = PrehistoricGameModeManager.Instance != null 
-                && PrehistoricGameModeManager.Instance.CurrentMode == PrehistoricGameMode.DinoAssault;
+            // Ở chế độ Công Thành: CHỈ khóa lướt camera 1 ngón khi người chơi ĐANG CHỌN 1 loài khủng long để thả trong pha Setup!
+            // Lúc chưa chọn quân hoặc đang giao tranh (Combat) vẫn cho vuốt 1 ngón lướt camera tự do như chuột phải trên PC.
+            bool isPlacingDino = PrehistoricGameModeManager.Instance != null
+                && PrehistoricGameModeManager.Instance.CurrentMode == PrehistoricGameMode.DinoAssault
+                && PrehistoricGameModeManager.Instance.AssaultPhase == PrehistoricAssaultPhase.Setup
+                && DinoSpawner.Instance != null
+                && DinoSpawner.Instance.ActiveDinoSO != null;
 
-            // 1-Finger Touch: Pan battlefield camera (ONLY if NOT placing tower/dino and NOT tapping UI)
+            // 1-Finger Touch: Pan battlefield camera (y hệt kéo chuột phải trên PC)
             if (touches.Count == 1)
             {
                 var t = touches[0];
@@ -115,7 +126,7 @@ namespace LlamAcademy.Dinos.Mobile
                 {
                     if (t.phase == UnityEngine.InputSystem.TouchPhase.Moved)
                     {
-                        if (t.delta.sqrMagnitude > 0.6f && CameraControl.Instance != null)
+                        if (t.delta.sqrMagnitude > 0.15f && CameraControl.Instance != null)
                         {
                             CameraControl.Instance.PanCamera(t.delta * PanSensitivity, isTouch: true);
                         }

@@ -773,12 +773,12 @@ namespace LlamAcademy.Dinos.RoundManagement
                 bool isBridge = n.StartsWith("Bridge_Tribal", StringComparison.OrdinalIgnoreCase) ||
                                 n.StartsWith("Ramp_Tribal", StringComparison.OrdinalIgnoreCase);
 
-                bool isTower = (n.Contains("Big Tower") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal") || n.Contains("Watchtower"))
+                bool isTower = (n.Contains("Big Tower with Platform") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal"))
                                && !n.Contains("HealthBar") && !n.Contains("(Clone)");
                 bool isArch = (n.StartsWith("Arch Entry Wall", StringComparison.OrdinalIgnoreCase) || n.Contains("Overhead_Arch") || n.Contains("Arch_Entry"))
                               && !n.Contains("HealthBar") && !n.Contains("(Clone)");
-                bool isHut = (n.Contains("Hut_Tribal") || n.Contains("Tribal_Tent") || n.Contains("Hut") || n.Contains("Tent"))
-                             && !n.Contains("HealthBar") && !n.Contains("(Clone)");
+                bool isHut = (n.Contains("Hut_Tribal") || n.Contains("Tribal_Tent") || (n.Contains("Hut") && !n.Contains("HealthBar")))
+                             && !n.Contains("(Clone)");
 
                 // Kiểm tra trực tiếp tên hoặc đối tượng nằm trong nhóm tường thành / rào chắn
                 bool isChildOfFortress = false;
@@ -960,6 +960,16 @@ namespace LlamAcademy.Dinos.RoundManagement
                 {
                     w = t.gameObject.AddComponent<Unit.Wall>();
                 }
+                w.Root = t.gameObject;
+                // Dọn sạch mọi component Wall trùng lặp nằm ở các node con cháu (tránh lỗi cắn chết Wall con xong hiện Wall cha đầy máu!)
+                foreach (var childWall in t.GetComponentsInChildren<Unit.Wall>(true))
+                {
+                    if (childWall != null && childWall != w)
+                    {
+                        if (Utility.HealthBarCanvas.HasInstance) Utility.HealthBarCanvas.Instance.Unregister(childWall);
+                        Destroy(childWall);
+                    }
+                }
                 w.MaxHealth = targetHp;
                 w.Health = targetHp;
                 w.FullRestore();
@@ -1066,12 +1076,12 @@ namespace LlamAcademy.Dinos.RoundManagement
                 bool isBridge = n.StartsWith("Bridge_Tribal", StringComparison.OrdinalIgnoreCase) ||
                                 n.StartsWith("Ramp_Tribal", StringComparison.OrdinalIgnoreCase);
 
-                bool isTower = (n.Contains("Big Tower") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal") || n.Contains("Watchtower"))
+                bool isTower = (n.Contains("Big Tower with Platform") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal"))
                                && !n.Contains("HealthBar") && !n.Contains("(Clone)");
                 bool isArch = (n.StartsWith("Arch Entry Wall", StringComparison.OrdinalIgnoreCase) || n.Contains("Overhead_Arch") || n.Contains("Arch_Entry"))
                               && !n.Contains("HealthBar") && !n.Contains("(Clone)");
-                bool isHut = (n.Contains("Hut_Tribal") || n.Contains("Tribal_Tent") || n.Contains("Hut") || n.Contains("Tent"))
-                             && !n.Contains("HealthBar") && !n.Contains("(Clone)");
+                bool isHut = (n.Contains("Hut_Tribal") || n.Contains("Tribal_Tent") || (n.Contains("Hut") && !n.Contains("HealthBar")))
+                             && !n.Contains("(Clone)");
                 bool isFence = n.Contains("Plank_Defenses") ||
                                n.Contains("Wall_Segment") || n.Contains("Flank_Barricade") ||
                                n.Contains("Perimeter_Barricade") || n.Contains("Custom_Perimeter") ||
@@ -1094,10 +1104,22 @@ namespace LlamAcademy.Dinos.RoundManagement
 
                 if (!isTower && !isArch && !isHut && !isFence && !isBridge) continue;
 
-                // Nếu là node con bên trong một Wall khác, không gắn trùng lặp
+                // Nếu object đã có sẵn Unit khác (ví dụ ArcherTower / Watchtower), TUYỆT ĐỐI không gắn chồng thêm Wall
+                // vì 2 component IDamageable trên cùng 1 object khiến khủng long đánh vào 1 cái mà công trình không vỡ!
+                if (t.TryGetComponent(out Unit.Unit existingNonWallUnit) && !(existingNonWallUnit is Unit.Wall))
+                {
+                    continue;
+                }
+
+                // Nếu là node con bên trong một Wall khác, hủy triệt để Wall trùng lặp trên node con và không gắn mới
                 Unit.Wall parentWall = t.parent != null ? t.parent.GetComponentInParent<Unit.Wall>(true) : null;
                 if (parentWall != null && parentWall.gameObject != t.gameObject)
                 {
+                    if (t.TryGetComponent(out Unit.Wall strayChildWall))
+                    {
+                        if (Utility.HealthBarCanvas.HasInstance) Utility.HealthBarCanvas.Instance.Unregister(strayChildWall);
+                        Destroy(strayChildWall);
+                    }
                     continue;
                 }
 
@@ -1120,20 +1142,20 @@ namespace LlamAcademy.Dinos.RoundManagement
                 else if (isTower)
                 {
                     targetHp = Mathf.RoundToInt(2500 * hpMult);
-                    colSize = new Vector3(8.5f, 9.0f, 8.5f);
-                    colCenter = new Vector3(0f, 4.5f, 0f);
+                    colSize = new Vector3(5.5f, 7.0f, 5.5f);
+                    colCenter = new Vector3(0f, 3.5f, 0f);
                 }
                 else if (isArch)
                 {
                     targetHp = Mathf.RoundToInt(1500 * hpMult);
-                    colSize = new Vector3(9.0f, 6.0f, 2.5f);
-                    colCenter = new Vector3(0f, 3.0f, 0f);
+                    colSize = new Vector3(7.0f, 5.5f, 2.2f);
+                    colCenter = new Vector3(0f, 2.75f, 0f);
                 }
                 else if (isHut)
                 {
                     targetHp = Mathf.RoundToInt(1200 * hpMult);
-                    colSize = new Vector3(6.0f, 5.0f, 6.0f);
-                    colCenter = new Vector3(0f, 2.5f, 0f);
+                    colSize = new Vector3(4.5f, 4.5f, 4.5f);
+                    colCenter = new Vector3(0f, 2.25f, 0f);
                 }
                 else if (isFence)
                 {
@@ -1159,14 +1181,14 @@ namespace LlamAcademy.Dinos.RoundManagement
                 Collider[] allCols = t.GetComponentsInChildren<Collider>(true);
                 foreach (var c in allCols) if (c != null) c.enabled = true;
 
-                // Cấu hình NavMeshObstacle: bật carving cho hàng rào, nhà lều (Hut/Tent) và chòi canh (Tower)
-                // để khủng long KHÔNG BAO GIỜ đi xuyên qua vật thể trên lộ trình mà phải đi vòng hoặc tấn công phá hủy!
+                // Cấu hình NavMeshObstacle: CHỈ bật carving cho hàng rào (isFence).
+                // KHÔNG carve cho Chòi (isTower) và Lều (isHut) để tránh khoét lỗ NavMesh cắt đứt cầu/hành lang làm khủng long đứng yên một chỗ!
                 if (!isBridge)
                 {
                     UnityEngine.AI.NavMeshObstacle obs = t.GetComponent<UnityEngine.AI.NavMeshObstacle>();
                     if (obs == null) obs = t.gameObject.AddComponent<UnityEngine.AI.NavMeshObstacle>();
                     obs.enabled = true;
-                    obs.carving = isFence || isHut || isTower;
+                    obs.carving = isFence;
                     obs.carveOnlyStationary = false;
                     if (bc != null)
                     {
@@ -1189,6 +1211,17 @@ namespace LlamAcademy.Dinos.RoundManagement
                 if (!t.TryGetComponent(out Unit.Wall w))
                 {
                     w = t.gameObject.AddComponent<Unit.Wall>();
+                }
+                w.Root = t.gameObject;
+                // Dọn sạch mọi component Wall trùng lặp nằm ở các node con cháu (VD: Tower_Tribal_Tier1 trong Big Tower, Bridge_Tribal_Tier1 trong Arch Entry Wall)
+                // tránh tình trạng Android duyệt node con trước node cha tạo 2 thanh máu chồng nhau -> cắn hết máu lại hiện cây máu mới đầy 100%!
+                foreach (var childWall in t.GetComponentsInChildren<Unit.Wall>(true))
+                {
+                    if (childWall != null && childWall != w)
+                    {
+                        if (Utility.HealthBarCanvas.HasInstance) Utility.HealthBarCanvas.Instance.Unregister(childWall);
+                        Destroy(childWall);
+                    }
                 }
                 w.MaxHealth = targetHp;
                 w.Health = targetHp;
@@ -1422,6 +1455,26 @@ namespace LlamAcademy.Dinos.RoundManagement
 
                 if (!isRiverBridge) continue;
 
+                // Nếu cầu gỗ (VD: Bridge_Tribal_Tier1) là node con nằm bên trong một công trình đã có Wall (như Arch Entry Wall),
+                // TUYỆT ĐỐI không gắn thêm Wall thứ 2 lên node con — vì 2 Wall lồng nhau sẽ tạo 2 thanh máu chồng lên nhau,
+                // khiến khủng long cắn hết máu Wall con thì Wall cha vẫn còn nguyên 100% máu như bị "tự hồi máu"!
+                Unit.Wall parentBridgeWall = t.parent != null ? t.parent.GetComponentInParent<Unit.Wall>(true) : null;
+                if (parentBridgeWall != null && parentBridgeWall.gameObject != t.gameObject)
+                {
+                    if (t.TryGetComponent(out Unit.Wall strayChildBridgeWall))
+                    {
+                        if (Utility.HealthBarCanvas.HasInstance) Utility.HealthBarCanvas.Instance.Unregister(strayChildBridgeWall);
+                        Destroy(strayChildBridgeWall);
+                    }
+                    if (t.TryGetComponent(out NavMeshObstacle strayChildBridgeObs))
+                    {
+                        strayChildBridgeObs.enabled = false;
+                        strayChildBridgeObs.carving = false;
+                        Destroy(strayChildBridgeObs);
+                    }
+                    continue;
+                }
+
                 t.gameObject.SetActive(true);
                 Renderer[] rends = t.GetComponentsInChildren<Renderer>(true);
                 foreach (var r in rends) if (r != null) r.enabled = true;
@@ -1493,6 +1546,15 @@ namespace LlamAcademy.Dinos.RoundManagement
                 if (!t.TryGetComponent(out Unit.Wall w))
                 {
                     w = t.gameObject.AddComponent<Unit.Wall>();
+                }
+                w.Root = t.gameObject;
+                foreach (var childWall in t.GetComponentsInChildren<Unit.Wall>(true))
+                {
+                    if (childWall != null && childWall != w)
+                    {
+                        if (Utility.HealthBarCanvas.HasInstance) Utility.HealthBarCanvas.Instance.Unregister(childWall);
+                        Destroy(childWall);
+                    }
                 }
                 w.MaxHealth = bridgeHp;
                 w.Health = bridgeHp;
