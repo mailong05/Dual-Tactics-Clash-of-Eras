@@ -610,64 +610,61 @@ namespace LlamAcademy.Dinos.Player
 
         private void DrawMobileCameraControls()
         {
-            float btnW = 60f;
-            float btnH = 42f;
+            // Bố trí cụm nút Camera 2x2 gọn gàng ở góc DƯỚI-TRÁI (bên trên thanh chọn tháp, dưới nút Cài Đặt/Menu),
+            // tách biệt hoàn toàn với Minimap 2D và cụm nút Bắt đầu đợt / AR ở mép phải!
+            float btnW = 58f;
+            float btnH = 34f;
             float spacing = 5f;
-            float totalH = 4 * btnH + 3 * spacing + 14f;
-            float totalW = btnW + 12f;
+            float pad = 6f;
+            float totalW = 2 * btnW + spacing + pad * 2f;
+            float totalH = 2 * btnH + spacing + pad * 2f;
 
-            float x = Mobile.MobileUIHelper.ScreenWidth - totalW - 10f;
-            float y = 145f;
+            float x = 14f;
+            float y = Mobile.MobileUIHelper.ScreenHeight - totalH - 106f;
 
             Rect dockRect = new Rect(x, y, totalW, totalH);
             Mobile.MobileUIHelper.RegisterUIRect(dockRect);
 
-            GUI.backgroundColor = new Color(0.1f, 0.15f, 0.2f, 0.8f);
+            GUI.backgroundColor = new Color(0.08f, 0.12f, 0.18f, 0.86f);
             GUI.Box(dockRect, GUIContent.none);
 
-            GUILayout.BeginArea(new Rect(x + 6f, y + 7f, btnW, totalH - 14f));
-            GUILayout.BeginVertical();
+            float row1Y = y + pad;
+            float row2Y = y + pad + btnH + spacing;
+            float col1X = x + pad;
+            float col2X = x + pad + btnW + spacing;
 
             // 1. Reset Center to Village
             GUI.backgroundColor = new Color(0.2f, 0.7f, 1f, 0.95f);
-            if (GUILayout.Button("<b><size=11>🎯 VỀ\nLÀNG</size></b>", GUILayout.Width(btnW), GUILayout.Height(btnH)))
+            if (GUI.Button(new Rect(col1X, row1Y, btnW, btnH), "<b><size=10>🎯 VỀ\nLÀNG</size></b>"))
             {
                 ResetToCenter();
-                Mobile.MobileTouchController.Instance?.TriggerHapticFeedback();
             }
-
-            GUILayout.Space(spacing);
 
             // 2. Toggle Perspective
             GUI.backgroundColor = new Color(0.95f, 0.65f, 0.2f, 0.95f);
-            string perspLabel = _CurrentPerspective == CameraPerspective.Rear_TowerDefense ? "<b><size=11>📷 GÓC\nTRƯỚC</size></b>" : "<b><size=11>📷 GÓC\nSAU</size></b>";
-            if (GUILayout.Button(perspLabel, GUILayout.Width(btnW), GUILayout.Height(btnH)))
+            string perspLabel = _CurrentPerspective == CameraPerspective.Rear_TowerDefense
+                ? "<b><size=10>📷 GÓC\nTRƯỚC</size></b>"
+                : "<b><size=10>📷 GÓC\nSAU</size></b>";
+            if (GUI.Button(new Rect(col2X, row1Y, btnW, btnH), perspLabel))
             {
                 TogglePerspective();
-                Mobile.MobileTouchController.Instance?.TriggerHapticFeedback();
             }
-
-            GUILayout.Space(spacing);
 
             // 3. Zoom In
             GUI.backgroundColor = new Color(0.3f, 0.8f, 0.4f, 0.95f);
-            if (GUILayout.Button("<b><size=16>🔍+</size></b>", GUILayout.Width(btnW), GUILayout.Height(btnH)))
+            if (GUI.Button(new Rect(col1X, row2Y, btnW, btnH), "<b><size=14>🔍+</size></b>"))
             {
                 QuickZoom(true);
             }
 
-            GUILayout.Space(spacing);
-
             // 4. Zoom Out
             GUI.backgroundColor = new Color(0.3f, 0.8f, 0.4f, 0.95f);
-            if (GUILayout.Button("<b><size=16>🔍−</size></b>", GUILayout.Width(btnW), GUILayout.Height(btnH)))
+            if (GUI.Button(new Rect(col2X, row2Y, btnW, btnH), "<b><size=14>🔍−</size></b>"))
             {
                 QuickZoom(false);
             }
 
             GUI.backgroundColor = Color.white;
-            GUILayout.EndVertical();
-            GUILayout.EndArea();
         }
 
         private GUIStyle _hintHeaderStyle;
