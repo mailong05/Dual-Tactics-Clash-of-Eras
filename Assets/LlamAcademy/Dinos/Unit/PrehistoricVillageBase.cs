@@ -26,8 +26,8 @@ namespace LlamAcademy.Dinos.Unit
             Instance = this;
             if (MaxHealth <= 0)
             {
-                MaxHealth = 1000;
-                Health = 1000;
+                MaxHealth = 2000;
+                Health = 2000;
             }
         }
 

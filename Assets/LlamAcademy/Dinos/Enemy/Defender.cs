@@ -977,8 +977,23 @@ namespace LlamAcademy.Dinos.Enemy
             tip.transform.localPosition = new Vector3(0f, 0f, 0.45f);
             tip.transform.localRotation = Quaternion.Euler(90f, 0, 0);
 
-            Material flintMat = CreateSafeWeaponMaterial(new Color(0.22f, 0.24f, 0.26f), 0.35f);
-            tip.GetComponent<Renderer>().sharedMaterial = flintMat;
+            // Mũi tên lửa phát sáng cam vàng + vệt lửa kéo dài cho Cung Thủ NPC
+            Shader fireShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
+            Material fireMat = new Material(fireShader);
+            fireMat.color = new Color(1.0f, 0.48f, 0.05f, 1f);
+            if (fireMat.HasProperty("_BaseColor")) fireMat.SetColor("_BaseColor", new Color(1.0f, 0.48f, 0.05f, 1f));
+            tip.GetComponent<Renderer>().sharedMaterial = fireMat;
+
+            TrailRenderer arrowTrail = arrow.AddComponent<TrailRenderer>();
+            arrowTrail.time = 0.22f;
+            arrowTrail.startWidth = 0.14f;
+            arrowTrail.endWidth = 0.01f;
+            Shader trailShader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (trailShader != null) arrowTrail.material = new Material(trailShader);
+            arrowTrail.startColor = new Color(1f, 0.86f, 0.18f, 0.95f);
+            arrowTrail.endColor = new Color(1f, 0.22f, 0.02f, 0f);
+            arrowTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            arrowTrail.receiveShadows = false;
 
             Destroy(arrow, 5.0f);
             return arrow;
@@ -1006,7 +1021,23 @@ namespace LlamAcademy.Dinos.Enemy
             tip.transform.localScale = new Vector3(0.08f, 0.25f, 0.03f);
             tip.transform.localPosition = new Vector3(0, 0, 0.95f);
             tip.transform.localRotation = Quaternion.Euler(90f, 0, 0);
-            tip.GetComponent<Renderer>().sharedMaterial = flintMat;
+            // Đầu giáo lửa phát sáng rực rỡ + vệt lửa kéo dài cho Chiến Binh Phóng Giáo NPC
+            Shader spearFireShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
+            Material spearFireMat = new Material(spearFireShader);
+            spearFireMat.color = new Color(1.0f, 0.42f, 0.04f, 1f);
+            if (spearFireMat.HasProperty("_BaseColor")) spearFireMat.SetColor("_BaseColor", new Color(1.0f, 0.42f, 0.04f, 1f));
+            tip.GetComponent<Renderer>().sharedMaterial = spearFireMat;
+
+            TrailRenderer spearTrail = spear.AddComponent<TrailRenderer>();
+            spearTrail.time = 0.26f;
+            spearTrail.startWidth = 0.20f;
+            spearTrail.endWidth = 0.02f;
+            Shader spearTrailShader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (spearTrailShader != null) spearTrail.material = new Material(spearTrailShader);
+            spearTrail.startColor = new Color(1f, 0.88f, 0.2f, 0.95f);
+            spearTrail.endColor = new Color(1f, 0.2f, 0.02f, 0f);
+            spearTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            spearTrail.receiveShadows = false;
 
             Destroy(spear, 5.0f);
             return spear;

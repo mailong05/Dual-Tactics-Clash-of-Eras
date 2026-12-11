@@ -42,7 +42,7 @@ namespace LlamAcademy.Dinos.Unit
         {
             base.Awake();
             OverheadAIStateInspector.AttachTo(gameObject, DinoAISpeciesType.PterodactylFlyer);
-            MaxHealth = (UnitType != null && UnitType.Health > 0) ? UnitType.Health : 1450;
+            MaxHealth = (UnitType != null && UnitType.Health > 0) ? UnitType.Health : 1050;
             Health = MaxHealth;
             if (GetComponent<Collider>() == null && GetComponentInChildren<Collider>() == null)
             {

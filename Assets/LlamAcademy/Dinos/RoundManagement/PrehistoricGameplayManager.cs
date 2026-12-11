@@ -40,8 +40,8 @@ namespace LlamAcademy.Dinos.RoundManagement
         public static PrehistoricGameplayManager Instance { get; private set; }
 
         [Header("=== Village Base Defense Stats ===")]
-        [SerializeField] private int _MaxBaseHealth = 1000;
-        [SerializeField] private int _CurrentBaseHealth = 1000;
+        [SerializeField] private int _MaxBaseHealth = 2000;
+        [SerializeField] private int _CurrentBaseHealth = 2000;
         public int MaxBaseHealth => _MaxBaseHealth;
         public int CurrentBaseHealth => _CurrentBaseHealth;
         public Transform BaseTarget { get; private set; }
@@ -137,7 +137,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 _InitialPlayerRot = _PlayerObj.transform.rotation;
             }
 
-            if (_MaxBaseHealth < 1000) _MaxBaseHealth = 1000;
+            if (_MaxBaseHealth < 2000) _MaxBaseHealth = 2000;
             _CurrentBaseHealth = _MaxBaseHealth;
 
             CleanupInvisibleAndStrayObjects();
@@ -3806,7 +3806,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             }
 
             _CurrentWave = Mathf.Clamp(wave, 1, _MaxWaves);
-            _MaxBaseHealth = Mathf.Max(1000, maxHp);
+            _MaxBaseHealth = Mathf.Max(2000, maxHp);
             _CurrentBaseHealth = _MaxBaseHealth;
             OnBaseHealthChanged?.Invoke(_CurrentBaseHealth, _MaxBaseHealth);
 

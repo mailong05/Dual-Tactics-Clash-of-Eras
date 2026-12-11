@@ -190,7 +190,38 @@ namespace LlamAcademy.Dinos.Unit
                 Destroy(spear.GetComponent<Collider>());
             }
 
-            if (spear != null) Destroy(spear, 5.0f);
+            if (spear != null)
+            {
+                // Gắn đầu lửa rực & vệt lửa kéo dài cho Giáo Lửa của Tháp Nỏ Khổng Lồ
+                GameObject fireHead = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                fireHead.name = "FireSpearHead";
+                fireHead.transform.SetParent(spear.transform, false);
+                fireHead.transform.localPosition = new Vector3(0f, 0.85f, 0f);
+                fireHead.transform.localScale = new Vector3(2.8f, 0.38f, 2.8f);
+                if (fireHead.TryGetComponent(out Collider fc)) Destroy(fc);
+                if (fireHead.TryGetComponent(out Renderer fr))
+                {
+                    Shader fs = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+                    Material fm = new Material(fs);
+                    fm.color = new Color(1f, 0.45f, 0.04f, 1f);
+                    if (fm.HasProperty("_BaseColor")) fm.SetColor("_BaseColor", new Color(1f, 0.45f, 0.04f, 1f));
+                    fr.sharedMaterial = fm;
+                    fr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+
+                TrailRenderer fireTrail = spear.AddComponent<TrailRenderer>();
+                fireTrail.time = 0.28f;
+                fireTrail.startWidth = 0.26f;
+                fireTrail.endWidth = 0.02f;
+                Shader ts = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+                if (ts != null) fireTrail.material = new Material(ts);
+                fireTrail.startColor = new Color(1f, 0.9f, 0.22f, 0.98f);
+                fireTrail.endColor = new Color(1f, 0.2f, 0.02f, 0f);
+                fireTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                fireTrail.receiveShadows = false;
+
+                Destroy(spear, 5.0f);
+            }
 
             float maxTravelDist = AttackRange + 5f;
             float traveled = 0f;

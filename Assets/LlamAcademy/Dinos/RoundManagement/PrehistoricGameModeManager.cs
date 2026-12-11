@@ -878,7 +878,7 @@ namespace LlamAcademy.Dinos.RoundManagement
 
             if (VillageBase != null)
             {
-                int baseHp = 1000 + (AssaultLevel - 1) * 350;
+                int baseHp = 1800 + (AssaultLevel - 1) * 450;
                 VillageBase.SetBaseStats(baseHp);
                 VillageBase.EnsureHealthBarAttached();
                 VillageBase.OnBaseDestroyed -= HandleVillageBaseDestroyed;
@@ -1031,7 +1031,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             }
 
             // Chuẩn bị thông số máu 100% nguyên vẹn cho màn tiếp theo của đúng bản đồ hiện tại
-            int nextLevelBaseHp = 1000 + AssaultLevel * 350;
+            int nextLevelBaseHp = 1800 + AssaultLevel * 450;
             if (Save.PrehistoricSaveManager.Instance != null)
             {
                 var assProf = Save.PrehistoricSaveManager.Instance.GetAssaultProfile(Environment.PrehistoricMapManager.CurrentMap);
@@ -1055,7 +1055,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             Debug.Log($"<color=red>[Assault Defeat]</color> Toàn bộ khủng long đã tử trận màn {AssaultLevel}!");
 
             // Khi thua trận, lập tức hồi phục lại Căn Cứ Làng 100% đầy đủ cho lần thử lại kế tiếp
-            int fullBaseHp = 1000 + (AssaultLevel - 1) * 350;
+            int fullBaseHp = 1800 + (AssaultLevel - 1) * 450;
             if (VillageBase != null)
             {
                 VillageBase.RestoreBase(fullBaseHp);
@@ -1414,7 +1414,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             }
             if (VillageBase != null)
             {
-                int baseHp = 1000 + (level - 1) * 350;
+                int baseHp = 1800 + (level - 1) * 450;
                 VillageBase.RestoreBase(baseHp);
             }
 
@@ -1617,7 +1617,7 @@ namespace LlamAcademy.Dinos.RoundManagement
 
             // Khôi phục 100% Căn Cứ Làng và gia cố phòng tuyến làng (Vũ khí, máy bắn đá, tháp nỏ, tạo sét, bẫy chông)
             SetupVillageDefensesForLevel(AssaultLevel);
-            int fullBaseHp = 1000 + (AssaultLevel - 1) * 350;
+            int fullBaseHp = 1800 + (AssaultLevel - 1) * 450;
             if (VillageBase != null)
             {
                 VillageBase.RestoreBase(fullBaseHp);
@@ -1671,7 +1671,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             EnsureVillageBase();
             if (VillageBase != null)
             {
-                int baseHp = 1000 + (AssaultLevel - 1) * 350;
+                int baseHp = 1800 + (AssaultLevel - 1) * 450;
                 VillageBase.RestoreBase(baseHp);
             }
 
@@ -1779,7 +1779,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             {
                 ClearAllDinos();
                 CleanAllAssaultDefenses();
-                int fullBaseHp = 1000 + (AssaultLevel - 1) * 350;
+                int fullBaseHp = 1800 + (AssaultLevel - 1) * 450;
                 if (Unit.PrehistoricVillageBase.Instance != null)
                 {
                     Unit.PrehistoricVillageBase.Instance.RestoreBase(fullBaseHp);
@@ -1805,7 +1805,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             }
 
             // Luôn đảm bảo Căn Cứ Làng khi bắt đầu màn mới hoặc nạp màn chơi được hồi phục 100% đầy đủ theo cấp màn
-            int fullBaseHp = 1000 + (AssaultLevel - 1) * 350;
+            int fullBaseHp = 1800 + (AssaultLevel - 1) * 450;
             if (Unit.PrehistoricVillageBase.Instance != null)
             {
                 Unit.PrehistoricVillageBase.Instance.RestoreBase(fullBaseHp);
@@ -1844,7 +1844,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 }
             }
 
-            int fullHp = 1000 + (targetLevel - 1) * 350;
+            int fullHp = 1800 + (targetLevel - 1) * 450;
             LoadAssaultLevel(targetLevel, savedMeat, fullHp);
         }
 
@@ -1865,7 +1865,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             EnsureVillageBase();
             if (VillageBase != null)
             {
-                VillageBase.RestoreBase(1000);
+                VillageBase.RestoreBase(1800);
             }
 
             SetupVillageDefensesForLevel(1);
@@ -1985,7 +1985,7 @@ namespace LlamAcademy.Dinos.RoundManagement
             int nextLvl = AssaultLevel + 1;
             int nextWeapons = GetTargetDefenseCountForLevel(nextLvl);
             int nextDefenders = PrehistoricGameplayManager.GetTargetDefendersForWave(nextLvl);
-            int nextBaseHp = 1000 + (nextLvl - 1) * 350;
+            int nextBaseHp = 1800 + (nextLvl - 1) * 450;
 
             GUILayout.Label("<size=14><b><color=#55FF55>📊 THÔNG SỐ ĐỘ KHÓ MÀN TIẾP THEO (MÀN " + nextLvl + "):</color></b></size>");
             GUILayout.Label($"• <b>Dàn trận màn mới</b>: Làm sạch chiến trường, cấp {250 + (nextLvl - 1) * 75} Thịt để tự do bố trí đội quân mới!\n" +

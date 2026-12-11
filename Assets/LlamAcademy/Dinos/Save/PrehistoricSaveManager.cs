@@ -1079,8 +1079,8 @@ namespace LlamAcademy.Dinos.Save
                     wave = Mathf.Min(wave + 1, PrehistoricGameplayManager.Instance.MaxWaves);
                 }
 
-                int maxHp = 1000;
-                int baseHp = 1000;
+                int maxHp = 2000;
+                int baseHp = 2000;
                 int waveBudget = PrehistoricGameplayManager.GetDefenseStartingGoldForWave(wave);
                 int killed = mapProf.TotalMonstersKilled;
                 int highest = Mathf.Max(mapProf.HighestWaveReached, wave);
@@ -1136,7 +1136,7 @@ namespace LlamAcademy.Dinos.Save
                 }
 
                 int targetMeat = PrehistoricGameModeManager.GetFixedMeatForLevel(level);
-                int fullHp = 1000 + (level - 1) * 350;
+                int fullHp = 1800 + (level - 1) * 450;
                 bool activeFlag = (targetIsAuto && !isGameplayActive) ? mapProf.HasActiveRun : true;
 
                 slot.WaveOrLevel = level;
@@ -1242,8 +1242,8 @@ namespace LlamAcademy.Dinos.Save
                     mapProf.CurrentWave = targetWave;
                     mapProf.HighestWaveReached = Mathf.Max(mapProf.HighestWaveReached, targetWave);
                     mapProf.Gold = finalGold;
-                    mapProf.BaseHealth = 1000;
-                    mapProf.MaxBaseHealth = 1000;
+                    mapProf.BaseHealth = 2000;
+                    mapProf.MaxBaseHealth = 2000;
                     mapProf.TotalMonstersKilled = Mathf.Max(mapProf.TotalMonstersKilled, slot.TotalMonstersKilled);
                     mapProf.TotalScore = Mathf.Max(mapProf.TotalScore, slot.TotalScore);
                     mapProf.MapIndex = clampedMapIdx;
@@ -1257,14 +1257,14 @@ namespace LlamAcademy.Dinos.Save
                     var mgr = PrehistoricGameplayManager.Instance != null ? PrehistoricGameplayManager.Instance : UnityEngine.Object.FindFirstObjectByType<PrehistoricGameplayManager>();
                     if (mgr != null)
                     {
-                        mgr.LoadDefenseWave(targetWave, finalGold, 1000);
+                        mgr.LoadDefenseWave(targetWave, finalGold, 2000);
                     }
                 }
                 else
                 {
                     int targetLevel = Mathf.Max(1, slot.WaveOrLevel);
                     int targetMeat = Mathf.Max(slot.Resources, PrehistoricGameModeManager.GetFixedMeatForLevel(targetLevel));
-                    int fullBaseHp = 1000 + (targetLevel - 1) * 350;
+                    int fullBaseHp = 1800 + (targetLevel - 1) * 450;
 
                     var mapProf = GetAssaultProfile(targetMap);
                     mapProf.AssaultLevel = targetLevel;
@@ -1408,7 +1408,7 @@ namespace LlamAcademy.Dinos.Save
                 DinoSpawner spawner = DinoSpawner.Instance != null ? DinoSpawner.Instance : FindAnyObjectByType<DinoSpawner>();
                 if (spawner != null) meat = Mathf.Max(500, spawner.ResourcesToSpend);
 
-                int fullHp = 1000 + (level - 1) * 350;
+                int fullHp = 1800 + (level - 1) * 450;
                 int baseHp = fullHp;
                 int maxHp = fullHp;
                 if (PrehistoricGameModeManager.Instance != null && PrehistoricGameModeManager.Instance.AssaultPhase == PrehistoricAssaultPhase.Combat && PrehistoricVillageBase.Instance != null)

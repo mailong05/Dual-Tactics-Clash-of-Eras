@@ -471,19 +471,14 @@ namespace LlamAcademy.Dinos.Environment
 
         private void SpawnReflectSpark(Vector3 targetPos)
         {
-            GameObject beamObj = new GameObject("[Obsidian_Reflect_Spark]");
-            var lr = beamObj.AddComponent<LineRenderer>();
-            lr.positionCount = 2;
-            lr.startWidth = 0.22f;
-            lr.endWidth = 0.08f;
-            lr.useWorldSpace = true;
-            Shader s = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
-            if (s != null) lr.material = new Material(s);
-            lr.startColor = new Color(1f, 0.45f, 0.05f, 1f);
-            lr.endColor = new Color(1f, 0.85f, 0.2f, 0.8f);
-            lr.SetPosition(0, transform.position + Vector3.up * 1.4f);
-            lr.SetPosition(1, targetPos);
-            Destroy(beamObj, 0.22f);
+            // Hiệu ứng bùng nổ gai lửa ngắn ngay quanh lưng Obsidian Ankylosaurus (KHÔNG bắn tia dài tránh nhầm với tia sét của Cột Sét Shaman)
+            GameObject burstObj = new GameObject("[Obsidian_Reflect_Flash]");
+            burstObj.transform.position = transform.position + Vector3.up * 1.1f;
+            var flashLight = burstObj.AddComponent<Light>();
+            flashLight.color = new Color(1f, 0.35f, 0.05f);
+            flashLight.range = 4.5f;
+            flashLight.intensity = 3.5f;
+            Destroy(burstObj, 0.2f);
         }
 
         private void HandleDeath(IDamageable diedObject)

@@ -228,8 +228,24 @@ namespace LlamAcademy.Dinos.Unit
             Renderer tipRend = tip.GetComponent<Renderer>();
             if (tipRend != null)
             {
-                tipRend.sharedMaterial = Rendering.PrehistoricShaderUtility.CreateSafeMaterial(new Color(0.22f, 0.24f, 0.26f), 0.35f); // Flint grey
+                Shader fireShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
+                Material fireTipMat = new Material(fireShader);
+                fireTipMat.color = new Color(1.0f, 0.48f, 0.05f, 1f);
+                if (fireTipMat.HasProperty("_BaseColor")) fireTipMat.SetColor("_BaseColor", new Color(1.0f, 0.48f, 0.05f, 1f));
+                tipRend.sharedMaterial = fireTipMat;
             }
+
+            // Gắn vệt lửa bùng cháy phía sau mũi tên (Tên Lửa)
+            TrailRenderer fireTrail = arrow.AddComponent<TrailRenderer>();
+            fireTrail.time = 0.24f;
+            fireTrail.startWidth = 0.16f;
+            fireTrail.endWidth = 0.01f;
+            Shader trailShader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (trailShader != null) fireTrail.material = new Material(trailShader);
+            fireTrail.startColor = new Color(1f, 0.88f, 0.2f, 0.95f);
+            fireTrail.endColor = new Color(1f, 0.22f, 0.02f, 0f);
+            fireTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            fireTrail.receiveShadows = false;
 
             Destroy(arrow, 4f);
             return arrow;
