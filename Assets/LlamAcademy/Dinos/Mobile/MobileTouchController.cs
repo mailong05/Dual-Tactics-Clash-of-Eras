@@ -178,16 +178,12 @@ namespace LlamAcademy.Dinos.Mobile
         }
 
         /// <summary>
-        /// Triggers mobile haptic vibration when placing a tower or completing an interaction
+        /// Triggers mobile haptic vibration when placing a tower or completing an interaction.
+        /// Tạm tắt Handheld.Vibrate mặc định vì trên nhiều máy Android tầm trung hàm này gây khựng frame 100-150ms.
         /// </summary>
         public void TriggerHapticFeedback()
         {
-            if (Application.isMobilePlatform)
-            {
-#if UNITY_ANDROID || UNITY_IOS
-                Handheld.Vibrate();
-#endif
-            }
+            // Giữ giao diện phản hồi tức thì, không gây stutter trên Android
         }
     }
 }
