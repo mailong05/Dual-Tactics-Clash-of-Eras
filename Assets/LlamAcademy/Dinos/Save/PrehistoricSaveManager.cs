@@ -986,9 +986,16 @@ namespace LlamAcademy.Dinos.Save
             return Path.Combine(SaveSlotsDirectory, fileName);
         }
 
-        public bool HasSlotData(PrehistoricGameMode mode, int slotIndex, bool isAutoSave = false)
+        public static string GetManualSlotId(PrehistoricGameMode mode, PrehistoricMapType map, int slotIndex)
         {
-            var s = GetSlotData(mode, slotIndex, isAutoSave);
+            string prefix = mode == PrehistoricGameMode.TowerDefense ? "defense" : "assault";
+            int mapIdx = Mathf.Clamp((int)map, 0, MAP_COUNT - 1);
+            return $"{prefix}_map{mapIdx}_slot_{slotIndex}";
+        }
+
+        public bool HasSlotData(PrehistoricGameMode mode, int slotIndex, bool isAutoSave = false, PrehistoricMapType? mapOverride = null)
+        {
+            var s = GetSlotData(mode, slotIndex, isAutoSave, mapOverride);
             return s != null && s.WaveOrLevel > 0;
         }
 
@@ -1010,18 +1017,24 @@ namespace LlamAcademy.Dinos.Save
                 (s.SlotId == autoId || s.MapIndex == mapIdx));
         }
 
-        public SaveSlotData GetSlotData(PrehistoricGameMode mode, int slotIndex, bool isAutoSave = false)
+        public SaveSlotData GetSlotData(PrehistoricGameMode mode, int slotIndex, bool isAutoSave = false, PrehistoricMapType? mapOverride = null)
         {
             EnsureProfilesInitialized();
             if (CurrentData?.SlotsCollection?.slots == null) return null;
 
+            PrehistoricMapType targetMap = mapOverride ?? ResolveActiveOrSelectedMap();
+            int mapIdx = Mathf.Clamp((int)targetMap, 0, MAP_COUNT - 1);
+
             bool targetIsAuto = isAutoSave || slotIndex == 0;
             if (targetIsAuto)
             {
-                return GetAutoSaveSlotData(mode, ResolveActiveOrSelectedMap());
+                return GetAutoSaveSlotData(mode, targetMap);
             }
 
-            var found = CurrentData.SlotsCollection.slots.Find(s => s != null && s.Mode == mode && !s.IsAutoSave && s.SlotIndex == slotIndex);
+            string expectedId = GetManualSlotId(mode, targetMap, slotIndex);
+            var found = CurrentData.SlotsCollection.slots.Find(s =>
+                s != null && s.Mode == mode && !s.IsAutoSave &&
+                (s.SlotId == expectedId || (s.SlotIndex == slotIndex && Mathf.Clamp(s.MapIndex, 0, MAP_COUNT - 1) == mapIdx)));
             if (found != null && found.WaveOrLevel > 0) return found;
 
             return null;
@@ -1040,7 +1053,7 @@ namespace LlamAcademy.Dinos.Save
 
             string prefix = mode == PrehistoricGameMode.TowerDefense ? "defense" : "assault";
             bool targetIsAuto = isAutoSave || slotIndex == 0;
-            string slotId = targetIsAuto ? GetAutoSaveSlotId(mode, mapEnum) : $"{prefix}_slot_{slotIndex}";
+            string slotId = targetIsAuto ? GetAutoSaveSlotId(mode, mapEnum) : GetManualSlotId(mode, mapEnum, slotIndex);
 
             SaveSlotData slot = new SaveSlotData
             {
@@ -1157,7 +1170,7 @@ namespace LlamAcademy.Dinos.Save
                 SyncAggregateProfiles(mapEnum);
             }
 
-            // Cập nhật khe vào SlotsCollection (AutoSave tách riêng theo map; Manual slot theo SlotIndex)
+            // Cập nhật khe vào SlotsCollection (Tách riêng tuyệt đối theo từng Chế độ & từng Bản đồ cho cả AutoSave lẫn Manual Slot)
             if (targetIsAuto)
             {
                 CurrentData.SlotsCollection.slots.RemoveAll(s =>
@@ -1167,7 +1180,8 @@ namespace LlamAcademy.Dinos.Save
             else
             {
                 CurrentData.SlotsCollection.slots.RemoveAll(s =>
-                    s != null && s.Mode == mode && !s.IsAutoSave && s.SlotIndex == slotIndex);
+                    s != null && s.Mode == mode && !s.IsAutoSave &&
+                    (s.SlotId == slotId || (s.SlotIndex == slotIndex && Mathf.Clamp(s.MapIndex, 0, MAP_COUNT - 1) == mapIdx)));
             }
             CurrentData.SlotsCollection.slots.Add(slot);
 
@@ -1183,20 +1197,22 @@ namespace LlamAcademy.Dinos.Save
             if (CurrentData?.SlotsCollection?.slots == null) return false;
 
             bool targetIsAuto = isAutoSave || slotIndex == 0;
+            PrehistoricMapType map = mapOverride ?? ResolveActiveOrSelectedMap();
+            int mapIdx = Mathf.Clamp((int)map, 0, MAP_COUNT - 1);
             int removed;
             if (targetIsAuto)
             {
-                PrehistoricMapType map = mapOverride ?? ResolveActiveOrSelectedMap();
                 string autoId = GetAutoSaveSlotId(mode, map);
-                int mapIdx = Mathf.Clamp((int)map, 0, MAP_COUNT - 1);
                 removed = CurrentData.SlotsCollection.slots.RemoveAll(s =>
                     s != null && s.Mode == mode && s.IsAutoSave &&
                     (s.SlotId == autoId || s.MapIndex == mapIdx));
             }
             else
             {
+                string manualId = GetManualSlotId(mode, map, slotIndex);
                 removed = CurrentData.SlotsCollection.slots.RemoveAll(s =>
-                    s != null && s.Mode == mode && !s.IsAutoSave && s.SlotIndex == slotIndex);
+                    s != null && s.Mode == mode && !s.IsAutoSave &&
+                    (s.SlotId == manualId || (s.SlotIndex == slotIndex && Mathf.Clamp(s.MapIndex, 0, MAP_COUNT - 1) == mapIdx)));
             }
             if (removed > 0)
             {

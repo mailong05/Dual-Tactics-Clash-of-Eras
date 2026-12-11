@@ -513,10 +513,14 @@ namespace LlamAcademy.Dinos.AI
 
             if (isAssaultMode)
             {
-                // Luôn khôi phục đúng màu sắc chuẩn của chế độ Công Thành (tránh thừa hưởng màu Xanh Lam từ Thủ Thành)
+                // Luôn dùng màu sắc chuẩn: Đường Xanh Lam (A* né hỏa lực tối ưu) và Đường Cam Đỏ (A* đục phá)
                 ApplyLineColors(_flankerLineLeft, LeftFlankerStartColor, LeftFlankerEndColor);
-                ApplyLineColors(_flankerLine, RightFlankerStartColor, RightFlankerEndColor);
                 ApplyLineColors(_tankerLine, TankerStartColor, TankerEndColor);
+                if (_flankerLine != null)
+                {
+                    _flankerLine.positionCount = 0;
+                    _flankerLine.enabled = false;
+                }
 
                 // Chế độ Công thành: Khủng long xuất trận từ Rừng phía Bắc (+25f) tiến về phía Nam (-38.26f) vào Căn cứ Làng
                 spawnPos = new Vector3(0f, 0f, 25f);
@@ -524,15 +528,13 @@ namespace LlamAcademy.Dinos.AI
                     ? RoundManagement.PrehistoricGameModeManager.Instance.VillageBase.transform.position
                     : new Vector3(-2.23f, 0f, -38.26f);
 
-                // Nếu lộ trình chiến thuật Công Thành đã được AI Director phân tích và khóa cố định: sử dụng luôn lộ trình đó!
+                // Nếu lộ trình chiến thuật Công Thành đã được AI Director phân tích và khóa cố định: vẽ đúng lộ trình A* thích nghi đó!
                 if (ThreatAwarePathfinding.Instance.IsAssaultPathsLocked)
                 {
-                    var lockedFlankerRight = ThreatAwarePathfinding.Instance.CachedRightFlankerPath;
-                    var lockedFlankerLeft = ThreatAwarePathfinding.Instance.CachedLeftFlankerPath;
+                    var lockedFlanker = ThreatAwarePathfinding.Instance.CachedFlankerPath;
                     var lockedTanker = ThreatAwarePathfinding.Instance.CachedTankerPath;
-                    DrawLinePath(_flankerLine, lockedFlankerRight, 0.40f);
-                    DrawLinePath(_flankerLineLeft, lockedFlankerLeft, 0.40f);
-                    DrawLinePath(_tankerLine, lockedTanker, 0.50f);
+                    DrawLinePath(_flankerLineLeft, lockedFlanker, 0.42f);
+                    DrawLinePath(_tankerLine, lockedTanker, 0.52f);
                     return;
                 }
             }
@@ -549,18 +551,14 @@ namespace LlamAcademy.Dinos.AI
             {
                 if (isAssaultMode)
                 {
-                    // Camera Công Thành nhìn về -Z: +X là Cánh Trái màn hình (Xanh Lam), -X là Cánh Phải màn hình (Vàng Sáng)
-                    List<Vector3> leftFlanker = ThreatAwarePathfinding.Instance.FindThreatAwarePath(
-                        new Vector3(9f, 0f, spawnPos.z), basePos, DinoAISpeciesType.VelociraptorFlanker, FlankLaneConstraint.PositiveXWing);
-                    DrawLinePath(_flankerLineLeft, leftFlanker, 0.40f);
-
-                    List<Vector3> rightFlanker = ThreatAwarePathfinding.Instance.FindThreatAwarePath(
-                        new Vector3(-9f, 0f, spawnPos.z), basePos, DinoAISpeciesType.VelociraptorFlanker, FlankLaneConstraint.NegativeXWing);
-                    DrawLinePath(_flankerLine, rightFlanker, 0.40f);
+                    // Chế độ Công Thành: Chạy A* tự do chọn cánh Xanh Lá an toàn nhất thay vì ép cứng 3 đường song song y chang nhau
+                    List<Vector3> optimalFlanker = ThreatAwarePathfinding.Instance.FindThreatAwarePath(
+                        spawnPos, basePos, DinoAISpeciesType.VelociraptorFlanker, FlankLaneConstraint.None);
+                    DrawLinePath(_flankerLineLeft, optimalFlanker, 0.42f);
 
                     List<Vector3> tankerPath = ThreatAwarePathfinding.Instance.FindThreatAwarePath(
-                        new Vector3(0f, 0f, spawnPos.z), basePos, DinoAISpeciesType.AnkylosaurusTanker, FlankLaneConstraint.CenterCorridor);
-                    DrawLinePath(_tankerLine, tankerPath, 0.50f);
+                        new Vector3(0f, 0f, spawnPos.z), basePos, DinoAISpeciesType.AnkylosaurusTanker, FlankLaneConstraint.None);
+                    DrawLinePath(_tankerLine, tankerPath, 0.52f);
                 }
                 else
                 {
@@ -658,9 +656,8 @@ namespace LlamAcademy.Dinos.AI
 
                 if (isAssault)
                 {
-                    GUILayout.Label("<color=#20F0D0>━</color> <b>Đường Xanh Lam</b>: Bọc sườn Cánh Trái (Velociraptor)", GetItemStyle());
-                    GUILayout.Label("<color=#FFD700>━</color> <b>Đường Vàng Sáng</b>: Bọc sườn Cánh Phải (Velociraptor)", GetItemStyle());
-                    GUILayout.Label("<color=#FF8820>━</color> <b>Đường Cam Đỏ</b>: Lộ trình Đục Phá (Khủng Long Giáp)", GetItemStyle());
+                    GUILayout.Label("<color=#20F0D0>━</color> <b>Đường Xanh Lam</b>: Lộ trình A* Bọc Sườn Tối Ưu (Né tử địa)", GetItemStyle());
+                    GUILayout.Label("<color=#FF8820>━</color> <b>Đường Cam Đỏ</b>: Lộ trình A* Đục Phá (Khủng Long Giáp)", GetItemStyle());
                 }
                 else
                 {

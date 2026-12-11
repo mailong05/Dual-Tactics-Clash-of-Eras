@@ -131,13 +131,18 @@ namespace LlamAcademy.Dinos.Unit
                 if (r != null) r.enabled = true;
             }
 
+            string lowerName = gameObject.name.ToLowerInvariant();
+            bool isLargeScenicBuilding = lowerName.Contains("big tower") || lowerName.Contains("hut") ||
+                                         lowerName.Contains("tent") || lowerName.Contains("arch") ||
+                                         lowerName.Contains("watchtower");
+
             NavMeshObstacle[] obstacles = GetComponentsInChildren<NavMeshObstacle>(true);
             foreach (var obs in obstacles)
             {
                 if (obs != null)
                 {
                     obs.enabled = true;
-                    obs.carving = true;
+                    obs.carving = !isLargeScenicBuilding;
                 }
             }
 

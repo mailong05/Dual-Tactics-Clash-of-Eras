@@ -1,5 +1,6 @@
 using System;
 using LlamAcademy.Dinos.Audio;
+using LlamAcademy.Dinos.Environment;
 using LlamAcademy.Dinos.Mobile;
 using LlamAcademy.Dinos.RoundManagement;
 using LlamAcademy.Dinos.Save;
@@ -28,6 +29,7 @@ namespace LlamAcademy.Dinos.UI
         public bool IsOpen { get; private set; } = false;
         public SaveLoadDialogMode CurrentDialogMode { get; private set; } = SaveLoadDialogMode.Load;
         public PrehistoricGameMode ActiveTabMode { get; private set; } = PrehistoricGameMode.TowerDefense;
+        public PrehistoricMapType ActiveTabMap { get; private set; } = PrehistoricMapType.AncientValley;
 
         private Vector2 _scrollPos = Vector2.zero;
         private string _feedbackMessage = "";
@@ -64,6 +66,7 @@ namespace LlamAcademy.Dinos.UI
         {
             CurrentDialogMode = SaveLoadDialogMode.Save;
             ActiveTabMode = mode;
+            ActiveTabMap = PrehistoricMapManager.CurrentMap;
             IsOpen = true;
             _isConfirming = false;
             _feedbackMessage = "";
@@ -71,10 +74,13 @@ namespace LlamAcademy.Dinos.UI
             PrehistoricAudioManager.Instance?.PlayButtonClick();
         }
 
-        public void OpenLoadDialog(PrehistoricGameMode mode)
+        public void OpenLoadDialog(PrehistoricGameMode mode, PrehistoricMapType? map = null)
         {
             CurrentDialogMode = SaveLoadDialogMode.Load;
             ActiveTabMode = mode;
+            ActiveTabMap = map ?? (PrehistoricSaveManager.Instance != null
+                ? PrehistoricSaveManager.Instance.ResolveActiveOrSelectedMap()
+                : PrehistoricMapManager.CurrentMap);
             IsOpen = true;
             _isConfirming = false;
             _feedbackMessage = "";
@@ -183,14 +189,14 @@ namespace LlamAcademy.Dinos.UI
 
             GUILayout.Space(6);
 
-            // 2. Tabs Bar (Only in Load Mode)
+            // 2. Tabs Bar (Only in Load Mode): Tách riêng 2 tab Chế độ + 3 tab Bản đồ
             if (CurrentDialogMode == SaveLoadDialogMode.Load)
             {
                 GUILayout.BeginHorizontal();
 
                 bool isDefense = ActiveTabMode == PrehistoricGameMode.TowerDefense;
                 GUI.backgroundColor = isDefense ? new Color(0.18f, 0.65f, 0.92f, 1f) : new Color(0.2f, 0.26f, 0.35f, 0.75f);
-                if (GUILayout.Button("<b>🛡️ CHẾ ĐỘ THỦ THÀNH (DEFENSE)</b>", GUILayout.Height(36)))
+                if (GUILayout.Button("<b>🛡️ CHẾ ĐỘ THỦ THÀNH (DEFENSE)</b>", GUILayout.Height(34)))
                 {
                     ActiveTabMode = PrehistoricGameMode.TowerDefense;
                     _scrollPos = Vector2.zero;
@@ -199,7 +205,7 @@ namespace LlamAcademy.Dinos.UI
 
                 bool isAssault = ActiveTabMode == PrehistoricGameMode.DinoAssault;
                 GUI.backgroundColor = isAssault ? new Color(0.95f, 0.45f, 0.15f, 1f) : new Color(0.2f, 0.26f, 0.35f, 0.75f);
-                if (GUILayout.Button("<b>🦖 CHẾ ĐỘ CÔNG THÀNH (ASSAULT)</b>", GUILayout.Height(36)))
+                if (GUILayout.Button("<b>🦖 CHẾ ĐỘ CÔNG THÀNH (ASSAULT)</b>", GUILayout.Height(34)))
                 {
                     ActiveTabMode = PrehistoricGameMode.DinoAssault;
                     _scrollPos = Vector2.zero;
@@ -208,15 +214,41 @@ namespace LlamAcademy.Dinos.UI
 
                 GUI.backgroundColor = Color.white;
                 GUILayout.EndHorizontal();
+                GUILayout.Space(4);
+
+                // Hàng tab lọc Bản đồ (3 bản đồ độc lập hoàn toàn)
+                GUILayout.BeginHorizontal();
+                PrehistoricMapType[] mapTypes = { PrehistoricMapType.AncientValley, PrehistoricMapType.VolcanicGorge, PrehistoricMapType.GlacialTundra };
+                string[] mapLabels = { "🌿 THUNG LŨNG CỔ ĐẠI", "🌋 HẺM NÚI DUNG NHAM", "❄️ ĐỈNH NÚI BĂNG TUYẾT" };
+                Color[] mapActiveColors = {
+                    new Color(0.18f, 0.68f, 0.38f, 1f),
+                    new Color(0.85f, 0.32f, 0.15f, 1f),
+                    new Color(0.22f, 0.65f, 0.88f, 1f)
+                };
+
+                for (int m = 0; m < mapTypes.Length; m++)
+                {
+                    bool selected = ActiveTabMap == mapTypes[m];
+                    GUI.backgroundColor = selected ? mapActiveColors[m] : new Color(0.18f, 0.22f, 0.30f, 0.78f);
+                    if (GUILayout.Button($"<b>{mapLabels[m]}</b>", GUILayout.Height(30)))
+                    {
+                        ActiveTabMap = mapTypes[m];
+                        _scrollPos = Vector2.zero;
+                        PrehistoricAudioManager.Instance?.PlayButtonClick();
+                    }
+                }
+                GUI.backgroundColor = Color.white;
+                GUILayout.EndHorizontal();
                 GUILayout.Space(6);
             }
             else
             {
-                // In Save Mode: Show current mode description
+                // In Save Mode: Show current mode & current map description
                 string modeDesc = ActiveTabMode == PrehistoricGameMode.TowerDefense
                     ? "🛡️ Đang lưu tiến trình: <b>Chế độ Thủ Thành (Tower Defense)</b>"
                     : "🦖 Đang lưu tiến trình: <b>Chế độ Công Thành (Dino Assault)</b>";
-                GUILayout.Label($"<size=12><color=#FCD34D>{modeDesc}</color></size>");
+                string mapDesc = PrehistoricMapManager.GetMapDisplayName(ActiveTabMap);
+                GUILayout.Label($"<size=12><color=#FCD34D>{modeDesc} — Bản đồ: <b>{mapDesc}</b></color></size>");
                 GUILayout.Space(4);
             }
 
@@ -235,42 +267,21 @@ namespace LlamAcademy.Dinos.UI
             var saveMgr = PrehistoricSaveManager.Instance != null ? PrehistoricSaveManager.Instance : PrehistoricSaveManager.EnsureInstance();
             if (saveMgr != null)
             {
-                if (CurrentDialogMode == SaveLoadDialogMode.Save)
+                // Hiển thị đúng khe Tự Động Lưu của Chế độ (ActiveTabMode) & Bản đồ (ActiveTabMap) đang chọn
+                bool hasMapRun = ActiveTabMode == PrehistoricGameMode.TowerDefense
+                    ? saveMgr.HasActiveDefenseSave(ActiveTabMap)
+                    : saveMgr.HasActiveAssaultSave(ActiveTabMap);
+                SaveSlotData autoSave = saveMgr.GetAutoSaveSlotData(ActiveTabMode, ActiveTabMap);
+                if (autoSave != null && autoSave.WaveOrLevel > 0 && (CurrentDialogMode == SaveLoadDialogMode.Save || hasMapRun || ActiveTabMap == PrehistoricMapType.AncientValley))
                 {
-                    // Khi đang Lưu: hiển thị khe Tự Động Lưu của bản đồ hiện tại
-                    SaveSlotData autoSave = saveMgr.GetAutoSaveSlotData(ActiveTabMode, LlamAcademy.Dinos.Environment.PrehistoricMapManager.CurrentMap);
-                    if (autoSave != null && autoSave.WaveOrLevel > 0)
-                    {
-                        DrawSlotCard(0, autoSave, isAutoSave: true);
-                        GUILayout.Space(6);
-                    }
-                }
-                else
-                {
-                    // Khi Tải game: hiển thị tất cả khe Tự Động Lưu theo từng bản đồ đã mở / có tiến trình
-                    for (int mapIdx = 0; mapIdx < PrehistoricSaveManager.MAP_COUNT; mapIdx++)
-                    {
-                        var mapType = (LlamAcademy.Dinos.Environment.PrehistoricMapType)mapIdx;
-                        bool hasMapRun = ActiveTabMode == PrehistoricGameMode.TowerDefense
-                            ? saveMgr.HasActiveDefenseSave(mapType)
-                            : saveMgr.HasActiveAssaultSave(mapType);
-
-                        if (mapIdx == 0 || hasMapRun)
-                        {
-                            SaveSlotData autoSave = saveMgr.GetAutoSaveSlotData(ActiveTabMode, mapType);
-                            if (autoSave != null && autoSave.WaveOrLevel > 0)
-                            {
-                                DrawSlotCard(0, autoSave, isAutoSave: true);
-                                GUILayout.Space(6);
-                            }
-                        }
-                    }
+                    DrawSlotCard(0, autoSave, isAutoSave: true);
+                    GUILayout.Space(6);
                 }
 
-                // Show Manual Slots 1 to 5
+                // Hiển thị 5 Khe Lưu Thủ Công (1..5) tách riêng hoàn toàn cho (ActiveTabMode, ActiveTabMap)
                 for (int slotIdx = 1; slotIdx <= PrehistoricSaveManager.MAX_MANUAL_SLOTS; slotIdx++)
                 {
-                    SaveSlotData slotData = saveMgr.GetSlotData(ActiveTabMode, slotIdx, isAutoSave: false);
+                    SaveSlotData slotData = saveMgr.GetSlotData(ActiveTabMode, slotIdx, isAutoSave: false, mapOverride: ActiveTabMap);
                     DrawSlotCard(slotIdx, slotData, isAutoSave: false);
                     GUILayout.Space(6);
                 }
@@ -422,7 +433,7 @@ namespace LlamAcademy.Dinos.UI
             var saveMgr = PrehistoricSaveManager.Instance;
             if (saveMgr == null) return;
 
-            bool success = saveMgr.SaveToSlot(ActiveTabMode, slotIndex, isAutoSave: false);
+            bool success = saveMgr.SaveToSlot(ActiveTabMode, slotIndex, isAutoSave: false, mapOverride: ActiveTabMap);
             if (success)
             {
                 PrehistoricAudioManager.Instance?.PlayButtonClick();
@@ -461,7 +472,7 @@ namespace LlamAcademy.Dinos.UI
                 var saveMgr = PrehistoricSaveManager.Instance;
                 if (saveMgr != null)
                 {
-                    saveMgr.DeleteSlot(ActiveTabMode, slotIndex, isAutoSave);
+                    saveMgr.DeleteSlot(ActiveTabMode, slotIndex, isAutoSave, mapOverride: ActiveTabMap);
                     _feedbackMessage = $"✓ Đã xóa dữ liệu Khe Lưu {slotIndex}.";
                     _feedbackTimer = 3.0f;
                     PrehistoricAudioManager.Instance?.PlayButtonClick();

@@ -560,7 +560,9 @@ namespace LlamAcademy.Dinos.UI
                 if (GUILayout.Button(loadLabel, GUILayout.Height(mainBtnH * 0.90f)))
                 {
                     PrehistoricAudioManager.Instance?.PlayButtonClick();
-                    PrehistoricSaveLoadDialog.EnsureInstance().OpenLoadDialog(isDefense ? PrehistoricGameMode.TowerDefense : PrehistoricGameMode.DinoAssault);
+                    PrehistoricSaveLoadDialog.EnsureInstance().OpenLoadDialog(
+                        isDefense ? PrehistoricGameMode.TowerDefense : PrehistoricGameMode.DinoAssault,
+                        SelectedMap);
                 }
 
                 GUILayout.Space(6f * scale);

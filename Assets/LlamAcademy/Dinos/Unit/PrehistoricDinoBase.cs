@@ -2679,8 +2679,10 @@ namespace LlamAcademy.Dinos.Unit
                     }
 
                     // Đảm bảo tọa độ mục tiêu luôn nằm gọn trong lòng sàn bản đồ (không trèo lên vách núi hoặc đi lạc vào rừng sâu)
-                    moveTarget.x = Mathf.Clamp(moveTarget.x, -24.0f, 24.0f);
                     moveTarget.z = Mathf.Clamp(moveTarget.z, -40.0f, 35.0f);
+                    moveTarget.x = moveTarget.z < -20.0f
+                        ? Mathf.Clamp(moveTarget.x, -19.0f, 16.0f)
+                        : Mathf.Clamp(moveTarget.x, -21.5f, 20.5f);
 
                     if (NavMesh.SamplePosition(moveTarget, out NavMeshHit mHit, 3.0f, NavMesh.AllAreas))
                     {
@@ -3364,11 +3366,11 @@ namespace LlamAcademy.Dinos.Unit
             if (col.GetComponentInParent<Enemy.Defender>() != null) return null;
             if (col.GetComponentInParent<PrehistoricDinoBase>() != null) return null;
 
-            // 1. Nếu col hoặc bất kỳ cha nào đã có sẵn component Wall thì dùng luôn, tuyệt đối không tạo thêm!
-            Wall existingWall = col.GetComponentInParent<Wall>();
+            // 1. Nếu col hoặc bất kỳ cha nào (kể cả đã ẩn/đang chết) đã có sẵn component Wall thì dùng luôn, tuyệt đối không tạo thêm!
+            Wall existingWall = col.GetComponentInParent<Wall>(true);
             if (existingWall != null) return existingWall;
 
-            if (col.GetComponentInParent<Unit>() != null) return null;
+            if (col.GetComponentInParent<Unit>(true) != null) return null;
 
             // 2. Chỉ leo lên các đối tượng cấp đoạn tường / prefab hoàn chỉnh, KHÔNG dừng ở các mesh con (như group1, Plank_Defenses...)
             Transform targetT = col.transform;
