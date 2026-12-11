@@ -773,12 +773,12 @@ namespace LlamAcademy.Dinos.RoundManagement
                 bool isBridge = n.StartsWith("Bridge_Tribal", StringComparison.OrdinalIgnoreCase) ||
                                 n.StartsWith("Ramp_Tribal", StringComparison.OrdinalIgnoreCase);
 
-                bool isTower = (n.Contains("Big Tower with Platform") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal"))
+                bool isTower = (n.Contains("Big Tower") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal"))
                                && !n.Contains("HealthBar") && !n.Contains("(Clone)");
                 bool isArch = (n.StartsWith("Arch Entry Wall", StringComparison.OrdinalIgnoreCase) || n.Contains("Overhead_Arch") || n.Contains("Arch_Entry"))
                               && !n.Contains("HealthBar") && !n.Contains("(Clone)");
-                bool isHut = (n.Contains("Hut_Tribal") || n.Contains("Tribal_Tent") || (n.Contains("Hut") && !n.Contains("HealthBar")))
-                             && !n.Contains("(Clone)");
+                bool isHut = (n.Contains("Hut_Tribal") || n.Contains("Tribal_Tent") || n.Contains("Hut") || n.Contains("Tent") || n.Contains("Totem_Dinosaur") || n.Contains("Well"))
+                             && !n.Contains("HealthBar") && !n.Contains("(Clone)") && !n.Contains("Shaman");
 
                 // Kiểm tra trực tiếp tên hoặc đối tượng nằm trong nhóm tường thành / rào chắn
                 bool isChildOfFortress = false;
@@ -1076,12 +1076,12 @@ namespace LlamAcademy.Dinos.RoundManagement
                 bool isBridge = n.StartsWith("Bridge_Tribal", StringComparison.OrdinalIgnoreCase) ||
                                 n.StartsWith("Ramp_Tribal", StringComparison.OrdinalIgnoreCase);
 
-                bool isTower = (n.Contains("Big Tower with Platform") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal"))
+                bool isTower = (n.Contains("Big Tower") || n.Contains("Bastion_Tower") || n.Contains("Tower_Tribal"))
                                && !n.Contains("HealthBar") && !n.Contains("(Clone)");
                 bool isArch = (n.StartsWith("Arch Entry Wall", StringComparison.OrdinalIgnoreCase) || n.Contains("Overhead_Arch") || n.Contains("Arch_Entry"))
                               && !n.Contains("HealthBar") && !n.Contains("(Clone)");
-                bool isHut = (n.Contains("Hut_Tribal") || n.Contains("Tribal_Tent") || (n.Contains("Hut") && !n.Contains("HealthBar")))
-                             && !n.Contains("(Clone)");
+                bool isHut = (n.Contains("Hut_Tribal") || n.Contains("Tribal_Tent") || n.Contains("Hut") || n.Contains("Tent") || n.Contains("Totem_Dinosaur") || n.Contains("Well"))
+                             && !n.Contains("HealthBar") && !n.Contains("(Clone)") && !n.Contains("Shaman");
                 bool isFence = n.Contains("Plank_Defenses") ||
                                n.Contains("Wall_Segment") || n.Contains("Flank_Barricade") ||
                                n.Contains("Perimeter_Barricade") || n.Contains("Custom_Perimeter") ||

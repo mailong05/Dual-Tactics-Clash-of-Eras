@@ -288,30 +288,54 @@ namespace LlamAcademy.Dinos.Environment
         }
 
         /// <summary>
-        /// Kỹ năng Bạo Chúa T-Rex Nham Thạch: Gầm thét tạo sóng xung kích lửa địa chấn và kích nộ Raptor.
+        /// Kỹ năng Bạo Chúa T-Rex Nham Thạch: Gầm lửa tạo vòng xung kích địa chấn,
+        /// thiêu đốt toàn bộ chiến binh NPC & vũ khí/công trình xung quanh bốc cháy rực rỡ trong 3.5 giây và kích nộ Raptor.
         /// </summary>
         private void UnleashVolcanicShockwave()
         {
             PrehistoricAudioManager.Instance?.PlayDinoSound("trex");
 
+            // Vòng sóng lửa lan rộng rõ nét (dễ nhìn kể cả trên nền dung nham đỏ cam)
+            StartCoroutine(AnimateShockwaveRing(transform.position + Vector3.up * 0.65f, 12.5f, 0.65f));
+
             GameObject waveObj = new GameObject("[Lava_Shockwave_VFX]");
-            waveObj.transform.position = transform.position + Vector3.up * 0.3f;
+            waveObj.transform.position = transform.position + Vector3.up * 1.2f;
             var light = waveObj.AddComponent<Light>();
-            light.color = new Color(1f, 0.4f, 0.05f);
-            light.range = 14f;
-            light.intensity = 4.5f;
+            light.color = new Color(1f, 0.55f, 0.08f);
+            light.range = 16f;
+            light.intensity = 6.0f;
             Destroy(waveObj, 1.2f);
 
-            CreateScorchedGround(transform.position, 2.5f, 10.0f);
-
-            Collider[] hits = Physics.OverlapSphere(transform.position, 10.0f);
+            var ignitedTargets = new System.Collections.Generic.HashSet<Unit.Unit>();
+            Collider[] hits = Physics.OverlapSphere(transform.position, 12.5f);
             foreach (var hit in hits)
             {
+                if (hit == null) continue;
                 Unit.Unit targetUnit = hit.GetComponent<Unit.Unit>() ?? hit.GetComponentInParent<Unit.Unit>();
-                if (targetUnit != null && targetUnit.Health > 0 &&
-                    !(targetUnit is PrehistoricDinoBase) && !(targetUnit is Dino) && !(targetUnit is FlyingUnit))
+                if (targetUnit == null || targetUnit.Health <= 0 || !targetUnit.gameObject.activeInHierarchy) continue;
+                if (targetUnit is PrehistoricDinoBase || targetUnit is Dino || targetUnit is FlyingUnit) continue;
+                if (!ignitedTargets.Add(targetUnit)) continue;
+
+                targetUnit.TakeDamage(35);
+                if (targetUnit.Health > 0 && targetUnit.gameObject.activeInHierarchy)
                 {
-                    targetUnit.TakeDamage(45);
+                    VolcanicBurnEffect.ApplyBurn(targetUnit, duration: 3.5f, tickDamage: 12, tickInterval: 0.7f);
+                }
+            }
+
+            // Quét thêm Defender và các tháp chiến đấu còn sống trong bán kính 12.5m (tránh sót NPC không có collider lớn)
+            var allUnits = FindObjectsByType<Unit.Unit>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            foreach (var u in allUnits)
+            {
+                if (u == null || u.Health <= 0 || !u.gameObject.activeInHierarchy) continue;
+                if (u is PrehistoricDinoBase || u is Dino || u is FlyingUnit) continue;
+                if (Vector3.Distance(transform.position, u.transform.position) > 12.5f) continue;
+                if (!ignitedTargets.Add(u)) continue;
+
+                u.TakeDamage(35);
+                if (u.Health > 0 && u.gameObject.activeInHierarchy)
+                {
+                    VolcanicBurnEffect.ApplyBurn(u, duration: 3.5f, tickDamage: 12, tickInterval: 0.7f);
                 }
             }
 
@@ -326,8 +350,47 @@ namespace LlamAcademy.Dinos.Environment
 
             if (PrehistoricGameplayManager.Instance != null)
             {
-                PrehistoricGameplayManager.Instance.ShowAnnouncement("🌋 BẠO CHÚA T-REX PHÁT ĐỘNG SÓNG XUNG KÍCH DUNG NHAM!", 2.5f);
+                PrehistoricGameplayManager.Instance.ShowAnnouncement("🔥 BẠO CHÚA T-REX GẦM LỬA THIÊU ĐỐT THÁP & CHIẾN BINH (3.5s)!", 2.8f);
             }
+        }
+
+        private IEnumerator AnimateShockwaveRing(Vector3 center, float maxRadius, float duration)
+        {
+            GameObject ringObj = new GameObject("[TRex_Fire_Shockwave_Ring]");
+            var lr = ringObj.AddComponent<LineRenderer>();
+            lr.useWorldSpace = true;
+            lr.loop = true;
+            const int segs = 36;
+            lr.positionCount = segs;
+            lr.startWidth = 0.65f;
+            lr.endWidth = 0.65f;
+
+            Shader s = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (s != null) lr.material = new Material(s);
+
+            float elapsed = 0f;
+            while (elapsed < duration && ringObj != null)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                float radius = Mathf.Lerp(1.5f, maxRadius, 1f - (1f - t) * (1f - t));
+                float alpha = 1f - t;
+
+                Color c = Color.Lerp(new Color(1f, 0.92f, 0.25f, alpha), new Color(1f, 0.28f, 0.02f, alpha), t);
+                lr.startColor = c;
+                lr.endColor = c;
+                lr.startWidth = Mathf.Lerp(0.75f, 0.15f, t);
+                lr.endWidth = lr.startWidth;
+
+                for (int i = 0; i < segs; i++)
+                {
+                    float ang = (i / (float)segs) * Mathf.PI * 2f;
+                    lr.SetPosition(i, new Vector3(center.x + Mathf.Cos(ang) * radius, center.y, center.z + Mathf.Sin(ang) * radius));
+                }
+                yield return null;
+            }
+
+            if (ringObj != null) Destroy(ringObj);
         }
 
         public void ApplyFrenzyBuff(float duration)
@@ -567,6 +630,188 @@ namespace LlamAcademy.Dinos.Environment
             Destroy(fx, 0.8f);
 
             Destroy(gameObject);
+        }
+    }
+
+    /// <summary>
+    /// Hiệu ứng bốc cháy trực quan (ngọn lửa 3D bùng cháy + tàn lửa bay lên + sát thương thiêu đốt theo thời gian)
+    /// gắn trực tiếp lên chiến binh NPC hoặc tháp/vũ khí/công trình bị T-Rex Nham Thạch tấn công trong 3-4 giây.
+    /// </summary>
+    public class VolcanicBurnEffect : MonoBehaviour
+    {
+        private Unit.Unit _targetUnit;
+        private float _endTime;
+        private float _tickInterval = 0.7f;
+        private float _nextTickTime;
+        private int _tickDamage = 12;
+
+        private GameObject _flameRoot;
+        private Transform[] _flameTongues;
+        private Light _fireLight;
+
+        public static void ApplyBurn(Unit.Unit target, float duration = 3.5f, int tickDamage = 12, float tickInterval = 0.7f)
+        {
+            if (target == null || target.Health <= 0 || !target.gameObject.activeInHierarchy) return;
+
+            if (!target.TryGetComponent(out VolcanicBurnEffect burn))
+            {
+                burn = target.gameObject.AddComponent<VolcanicBurnEffect>();
+            }
+            burn.RefreshBurn(target, duration, tickDamage, tickInterval);
+        }
+
+        private void RefreshBurn(Unit.Unit target, float duration, int tickDamage, float tickInterval)
+        {
+            _targetUnit = target;
+            _tickDamage = tickDamage;
+            _tickInterval = Mathf.Max(0.25f, tickInterval);
+            _endTime = Mathf.Max(_endTime, Time.time + duration);
+            if (_nextTickTime <= Time.time) _nextTickTime = Time.time + _tickInterval;
+
+            if (_flameRoot == null)
+            {
+                BuildFlameVisuals();
+            }
+        }
+
+        private void BuildFlameVisuals()
+        {
+            _flameRoot = new GameObject("[Volcanic_Burn_Flames]");
+            _flameRoot.transform.SetParent(transform, false);
+
+            bool isNpc = _targetUnit is Enemy.Defender;
+            float spread = isNpc ? 0.35f : 1.05f;
+            float baseScale = isNpc ? 0.55f : 1.15f;
+            float yOffset = isNpc ? 0.95f : 1.25f;
+
+            _flameRoot.transform.localPosition = new Vector3(0f, yOffset, 0f);
+
+            // Tạo 4 lưỡi lửa 3D bập bùng màu vàng cam rực rỡ nổi bật từ mọi góc nhìn
+            Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
+            Material outerMat = new Material(unlitShader);
+            outerMat.color = new Color(1.0f, 0.36f, 0.03f, 0.92f);
+            if (outerMat.HasProperty("_BaseColor")) outerMat.SetColor("_BaseColor", new Color(1.0f, 0.36f, 0.03f, 0.92f));
+
+            Material innerMat = new Material(unlitShader);
+            innerMat.color = new Color(1.0f, 0.88f, 0.15f, 0.96f);
+            if (innerMat.HasProperty("_BaseColor")) innerMat.SetColor("_BaseColor", new Color(1.0f, 0.88f, 0.15f, 0.96f));
+
+            _flameTongues = new Transform[4];
+            Vector3[] offsets = {
+                Vector3.zero,
+                new Vector3(spread, -0.1f, 0.15f),
+                new Vector3(-spread * 0.85f, -0.15f, -0.25f),
+                new Vector3(0.15f, -0.1f, spread * 0.8f)
+            };
+
+            for (int i = 0; i < _flameTongues.Length; i++)
+            {
+                GameObject tongue = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                tongue.name = $"FlameTongue_{i}";
+                tongue.transform.SetParent(_flameRoot.transform, false);
+                tongue.transform.localPosition = offsets[i];
+                float s = (i == 0 ? 1.15f : 0.78f) * baseScale;
+                tongue.transform.localScale = new Vector3(s * 0.48f, s * 0.95f, s * 0.48f);
+
+                if (tongue.TryGetComponent(out Collider c)) Destroy(c);
+                if (tongue.TryGetComponent(out Renderer r))
+                {
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    r.receiveShadows = false;
+                    r.sharedMaterial = (i == 0 || i == 2) ? innerMat : outerMat;
+                }
+                _flameTongues[i] = tongue.transform;
+            }
+
+            // Hạt tàn lửa bay lên liên tục
+            var ps = _flameRoot.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.9f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.8f, 3.8f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.28f * baseScale, 0.62f * baseScale);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.9f, 0.2f, 1f), new Color(1f, 0.25f, 0.02f, 0.95f));
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 32;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 24f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = spread * 0.75f;
+
+            var psr = ps.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                Shader psShader = Shader.Find("Sprites/Default") ?? Shader.Find("Particles/Standard Unlit") ?? unlitShader;
+                if (psShader != null)
+                {
+                    Material psMat = new Material(psShader);
+                    psMat.color = new Color(1f, 0.65f, 0.1f, 1f);
+                    psr.material = psMat;
+                }
+            }
+
+            // Ánh sáng lửa ấm hắt lên mục tiêu đang cháy
+            _fireLight = _flameRoot.AddComponent<Light>();
+            _fireLight.color = new Color(1f, 0.45f, 0.06f);
+            _fireLight.range = isNpc ? 4.5f : 7.5f;
+            _fireLight.intensity = 3.2f;
+        }
+
+        private void Update()
+        {
+            if (_targetUnit == null || _targetUnit.Health <= 0 || !_targetUnit.gameObject.activeInHierarchy || Time.time >= _endTime)
+            {
+                CleanupAndDestroy();
+                return;
+            }
+
+            // Hiệu ứng lưỡi lửa bập bùng sinh động
+            if (_flameTongues != null)
+            {
+                float t = Time.time * 14f;
+                for (int i = 0; i < _flameTongues.Length; i++)
+                {
+                    if (_flameTongues[i] == null) continue;
+                    float flicker = 0.82f + 0.35f * Mathf.Sin(t + i * 1.7f);
+                    Vector3 sc = _flameTongues[i].localScale;
+                    bool isNpc = _targetUnit is Enemy.Defender;
+                    float baseScale = (isNpc ? 0.55f : 1.15f) * (i == 0 ? 1.15f : 0.78f);
+                    sc.y = baseScale * 0.95f * flicker;
+                    _flameTongues[i].localScale = sc;
+                }
+            }
+
+            if (_fireLight != null)
+            {
+                _fireLight.intensity = 2.6f + Mathf.Sin(Time.time * 18f) * 0.8f;
+            }
+
+            if (Time.time >= _nextTickTime)
+            {
+                _nextTickTime = Time.time + _tickInterval;
+                _targetUnit.TakeDamage(_tickDamage);
+            }
+        }
+
+        private void CleanupAndDestroy()
+        {
+            if (_flameRoot != null)
+            {
+                Destroy(_flameRoot);
+                _flameRoot = null;
+            }
+            Destroy(this);
+        }
+
+        private void OnDestroy()
+        {
+            if (_flameRoot != null)
+            {
+                Destroy(_flameRoot);
+                _flameRoot = null;
+            }
         }
     }
 }

@@ -1110,53 +1110,130 @@ namespace LlamAcademy.Dinos.RoundManagement
         }
 
         /// <summary>
-        /// Bản đồ bố trí vũ khí và bẫy phòng thủ làng theo cấp màn:
-        /// TOÀN BỘ vị trí đều nằm sâu phía trong làng (Z <= -9.5m), không bao giờ đặt nhầm ở đường lớn bên ngoài (Z > -5.0m).
-        /// Khoảng cách giữa các vũ khí luôn đảm bảo rộng rãi, không bị chen chúc hay đè lấn lên nhau.
+        /// Tạo đội hình phòng thủ BẤT ĐỐI XỨNG & ĐA DẠNG HỎA LỰC riêng biệt theo từng màn Công Thành (Level 1..10+):
+        /// - Màn 1, 5, 9: Tử Địa Trung Lộ & Cánh Phải -> Mở góc mù Xanh Lá ở Cánh Trái (+X)
+        /// - Màn 2, 6, 10: Pháo Đài Bão Sét Cánh Trái -> Mở góc mù Xanh Lá ở Cánh Phải (-X)
+        /// - Màn 3, 7: Gọng Kìm Hai Cánh -> Mở khe đột kích Trung Lộ
+        /// - Màn 4, 8: Phòng Tuyến Chéo Chữ Z -> Buộc A* uốn lượn chữ S né tử địa
+        /// Sử dụng đầy đủ 7 loại công trình: Catapult, Ballista, ShamanTotem, Watchtower, TarPit, SpikeTrap, Barricade
+        /// để Threat Heatmap và thuật toán tìm đường A* thể hiện sự khác biệt rõ rệt qua từng màn!
         /// </summary>
-        private static readonly DefenseSpawnSpec[] VillageDefenseSpecs = new DefenseSpawnSpec[]
+        private List<DefenseSpawnSpec> GetTacticalDefenseLayoutForLevel(int level, out string formationName)
         {
-            // --- CẤP 1 (3 vũ khí): Tiền đồn mở đầu (quay thẳng hướng cổng làng) ---
-            new DefenseSpawnSpec("Prefab_Catapult", new Vector3(-9.5f, 0f, -9.5f), Quaternion.Euler(0, 35, 0), 1),
-            new DefenseSpawnSpec("Prefab_Ballista", new Vector3(7.5f, 0f, -10.5f), Quaternion.Euler(0, -40, 0), 1),
-            new DefenseSpawnSpec("Prefab_SpikeTrap", new Vector3(-2.2f, 0.02f, -13.0f), Quaternion.identity, 1),
+            var specs = new List<DefenseSpawnSpec>();
+            int pattern = (Mathf.Max(1, level) - 1) % 4;
+            int tier = (Mathf.Max(1, level) - 1) / 4; // 0: Màn 1-4, 1: Màn 5-8, 2+: Màn 9+
 
-            // --- CẤP 2 (5 vũ khí): Bổ sung Cột Sét Shaman & Rào chắn gỗ 6m chặn ngang hành lang ---
-            new DefenseSpawnSpec("Prefab_Barricade", new Vector3(-2.2f, 0f, -16.0f), Quaternion.identity, 2),
-            new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(-7.5f, 0f, -18.5f), Quaternion.Euler(0, 15, 0), 2),
+            if (pattern == 0)
+            {
+                // MÀN 1, 5, 9: Tập trung hỏa lực ĐỎ RỰC ở Trung Lộ & Cánh Phải (-X), mở hành lang Xanh Lá ở Cánh Trái (+X)
+                formationName = "TỬ ĐỊA TRUNG LỘ & CÁNH PHẢI (Mở góc mù Cánh Trái)";
+                specs.Add(new DefenseSpawnSpec("Prefab_Catapult", new Vector3(-9.5f, 0f, -10.5f), Quaternion.identity, 1));
+                specs.Add(new DefenseSpawnSpec("Prefab_Ballista", new Vector3(-1.5f, 0f, -10.5f), Quaternion.identity, 1));
+                specs.Add(new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(-12.5f, 0f, -22.5f), Quaternion.identity, 1));
+                specs.Add(new DefenseSpawnSpec("Prefab_Catapult", new Vector3(-7.5f, 0f, -23.5f), Quaternion.identity, 1));
+                specs.Add(new DefenseSpawnSpec("Prefab_Watchtower", new Vector3(-11.5f, 0f, -27.5f), Quaternion.identity, 1));
+                specs.Add(new DefenseSpawnSpec("Prefab_TarPit", new Vector3(-5.5f, 0.02f, -10.5f), Quaternion.identity, 1));
+                specs.Add(new DefenseSpawnSpec("Prefab_SpikeTrap", new Vector3(-2.2f, 0.02f, -25.0f), Quaternion.identity, 1));
+                specs.Add(new DefenseSpawnSpec("Prefab_Barricade", new Vector3(-9.0f, 0f, -18.5f), Quaternion.identity, 1));
 
-            // --- CẤP 3 (7 vũ khí): Bổ sung Máy Bắn Đá sân giữa & Bẫy chông quảng trường ---
-            new DefenseSpawnSpec("Prefab_Catapult", new Vector3(7.0f, 0f, -21.0f), Quaternion.Euler(0, -23, 0), 3),
-            new DefenseSpawnSpec("Prefab_SpikeTrap", new Vector3(-2.2f, 0.02f, -22.5f), Quaternion.identity, 3),
+                if (tier >= 1)
+                {
+                    specs.Add(new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(-1.5f, 0f, -27.5f), Quaternion.identity, 5));
+                    specs.Add(new DefenseSpawnSpec("Prefab_Ballista", new Vector3(-14.5f, 0f, -18.5f), Quaternion.identity, 5));
+                    specs.Add(new DefenseSpawnSpec("Prefab_Catapult", new Vector3(-6.5f, 0f, -34.0f), Quaternion.identity, 5));
+                    specs.Add(new DefenseSpawnSpec("Prefab_Barricade", new Vector3(-2.2f, 0f, -28.0f), Quaternion.identity, 5));
+                }
+                if (tier >= 2)
+                {
+                    specs.Add(new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(-10.5f, 0f, -34.5f), Quaternion.identity, 9));
+                    specs.Add(new DefenseSpawnSpec("Prefab_Watchtower", new Vector3(3.5f, 0f, -34.0f), Quaternion.identity, 9));
+                    specs.Add(new DefenseSpawnSpec("Prefab_SpikeTrap", new Vector3(-2.2f, 0.02f, -34.5f), Quaternion.identity, 9));
+                }
+            }
+            else if (pattern == 1)
+            {
+                // MÀN 2, 6, 10: Tập trung hỏa lực ĐỎ RỰC ở Cánh Trái (+X) & Trung Lộ, mở hành lang Xanh Lá ở Cánh Phải (-X)
+                formationName = "PHÁO ĐÀI BÃO SÉT CÁNH TRÁI (Mở góc mù Cánh Phải)";
+                specs.Add(new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(9.5f, 0f, -10.5f), Quaternion.identity, 2));
+                specs.Add(new DefenseSpawnSpec("Prefab_Catapult", new Vector3(2.0f, 0f, -10.5f), Quaternion.identity, 2));
+                specs.Add(new DefenseSpawnSpec("Prefab_Ballista", new Vector3(11.5f, 0f, -22.5f), Quaternion.identity, 2));
+                specs.Add(new DefenseSpawnSpec("Prefab_Catapult", new Vector3(6.0f, 0f, -23.5f), Quaternion.identity, 2));
+                specs.Add(new DefenseSpawnSpec("Prefab_Watchtower", new Vector3(10.5f, 0f, -27.5f), Quaternion.identity, 2));
+                specs.Add(new DefenseSpawnSpec("Prefab_TarPit", new Vector3(6.0f, 0.02f, -10.5f), Quaternion.identity, 2));
+                specs.Add(new DefenseSpawnSpec("Prefab_SpikeTrap", new Vector3(2.0f, 0.02f, -24.5f), Quaternion.identity, 2));
+                specs.Add(new DefenseSpawnSpec("Prefab_Barricade", new Vector3(8.5f, 0f, -19.5f), Quaternion.identity, 2));
 
-            // --- CẤP 4 (9 vũ khí): Bổ sung Tháp Nỏ ngã ba & Cột Sét Shaman sườn phải ---
-            new DefenseSpawnSpec("Prefab_Ballista", new Vector3(-8.0f, 0f, -26.0f), Quaternion.Euler(0, 12, 0), 4),
-            new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(6.5f, 0f, -26.0f), Quaternion.Euler(0, -18, 0), 4),
+                if (tier >= 1)
+                {
+                    specs.Add(new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(3.5f, 0f, -27.5f), Quaternion.identity, 6));
+                    specs.Add(new DefenseSpawnSpec("Prefab_Ballista", new Vector3(13.5f, 0f, -19.5f), Quaternion.identity, 6));
+                    specs.Add(new DefenseSpawnSpec("Prefab_Catapult", new Vector3(6.5f, 0f, -34.0f), Quaternion.identity, 6));
+                    specs.Add(new DefenseSpawnSpec("Prefab_Barricade", new Vector3(2.0f, 0f, -27.5f), Quaternion.identity, 6));
+                }
+                if (tier >= 2)
+                {
+                    specs.Add(new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(10.5f, 0f, -34.5f), Quaternion.identity, 10));
+                    specs.Add(new DefenseSpawnSpec("Prefab_Watchtower", new Vector3(-6.0f, 0f, -34.0f), Quaternion.identity, 10));
+                    specs.Add(new DefenseSpawnSpec("Prefab_SpikeTrap", new Vector3(-2.2f, 0.02f, -34.5f), Quaternion.identity, 10));
+                }
+            }
+            else if (pattern == 2)
+            {
+                // MÀN 3, 7: Gọng Kìm Hai Cánh - Khóa chặt 2 bên sườn Trái (+X) & Phải (-X), hở khe Trung Lộ
+                formationName = "GỌNG KÌM HAI CÁNH (Hở khe đột kích Trung Lộ)";
+                // Gọng kìm Cánh Trái (+X)
+                specs.Add(new DefenseSpawnSpec("Prefab_Catapult", new Vector3(10.0f, 0f, -10.5f), Quaternion.identity, 3));
+                specs.Add(new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(11.0f, 0f, -22.5f), Quaternion.identity, 3));
+                specs.Add(new DefenseSpawnSpec("Prefab_Watchtower", new Vector3(9.5f, 0f, -27.5f), Quaternion.identity, 3));
+                specs.Add(new DefenseSpawnSpec("Prefab_TarPit", new Vector3(10.0f, 0.02f, -18.5f), Quaternion.identity, 3));
+                // Gọng kìm Cánh Phải (-X)
+                specs.Add(new DefenseSpawnSpec("Prefab_Catapult", new Vector3(-10.5f, 0f, -10.5f), Quaternion.identity, 3));
+                specs.Add(new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(-11.5f, 0f, -22.5f), Quaternion.identity, 3));
+                specs.Add(new DefenseSpawnSpec("Prefab_Ballista", new Vector3(-10.0f, 0f, -27.5f), Quaternion.identity, 3));
+                specs.Add(new DefenseSpawnSpec("Prefab_TarPit", new Vector3(-10.5f, 0.02f, -18.5f), Quaternion.identity, 3));
+                // Bảo vệ lõi căn cứ
+                specs.Add(new DefenseSpawnSpec("Prefab_Ballista", new Vector3(-2.2f, 0f, -34.0f), Quaternion.identity, 3));
+                specs.Add(new DefenseSpawnSpec("Prefab_SpikeTrap", new Vector3(-2.2f, 0.02f, -25.5f), Quaternion.identity, 3));
 
-            // --- CẤP 5 (11 vũ khí): Pháo đài trung tâm - Máy Bắn Đá căn cứ & Rào chắn gỗ 6m lõi ---
-            new DefenseSpawnSpec("Prefab_Catapult", new Vector3(-6.0f, 0f, -31.0f), Quaternion.Euler(0, 7, 0), 5),
-            new DefenseSpawnSpec("Prefab_Barricade", new Vector3(-2.2f, 0f, -29.5f), Quaternion.identity, 5),
+                if (tier >= 1)
+                {
+                    specs.Add(new DefenseSpawnSpec("Prefab_Ballista", new Vector3(13.5f, 0f, -19.5f), Quaternion.identity, 7));
+                    specs.Add(new DefenseSpawnSpec("Prefab_Catapult", new Vector3(-14.0f, 0f, -19.5f), Quaternion.identity, 7));
+                    specs.Add(new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(-7.0f, 0f, -34.5f), Quaternion.identity, 7));
+                    specs.Add(new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(4.5f, 0f, -34.5f), Quaternion.identity, 7));
+                }
+            }
+            else
+            {
+                // MÀN 4, 8: Phòng Tuyến Chéo Bậc Thang (Chữ Z) - Tuyến trên khóa Cánh Trái (+X), tuyến dưới khóa Cánh Phải (-X) -> A* uốn chữ S!
+                formationName = "PHÒNG TUYẾN CHÉO CHỮ Z (Tử địa so le hai tầng)";
+                // Tầng trên: Khóa Cánh Trái (+X)
+                specs.Add(new DefenseSpawnSpec("Prefab_Catapult", new Vector3(9.0f, 0f, -10.5f), Quaternion.identity, 4));
+                specs.Add(new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(3.0f, 0f, -10.5f), Quaternion.identity, 4));
+                specs.Add(new DefenseSpawnSpec("Prefab_TarPit", new Vector3(6.0f, 0.02f, -10.5f), Quaternion.identity, 4));
+                specs.Add(new DefenseSpawnSpec("Prefab_Barricade", new Vector3(10.0f, 0f, -19.0f), Quaternion.identity, 4));
+                // Tầng dưới: Khóa Cánh Phải (-X) & Trung Lộ
+                specs.Add(new DefenseSpawnSpec("Prefab_Catapult", new Vector3(-9.5f, 0f, -23.0f), Quaternion.identity, 4));
+                specs.Add(new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(-4.0f, 0f, -24.5f), Quaternion.identity, 4));
+                specs.Add(new DefenseSpawnSpec("Prefab_Ballista", new Vector3(-12.0f, 0f, -27.5f), Quaternion.identity, 4));
+                specs.Add(new DefenseSpawnSpec("Prefab_Watchtower", new Vector3(-7.5f, 0f, -34.0f), Quaternion.identity, 4));
+                specs.Add(new DefenseSpawnSpec("Prefab_TarPit", new Vector3(-7.0f, 0.02f, -26.5f), Quaternion.identity, 4));
+                specs.Add(new DefenseSpawnSpec("Prefab_SpikeTrap", new Vector3(-2.2f, 0.02f, -34.5f), Quaternion.identity, 4));
 
-            // --- CẤP 6 (13 vũ khí): Cương tỏa căn cứ - Tháp Nỏ bảo vệ & Bẫy chông tiền căn cứ ---
-            new DefenseSpawnSpec("Prefab_Ballista", new Vector3(4.5f, 0f, -32.5f), Quaternion.Euler(0, -11, 0), 6),
-            new DefenseSpawnSpec("Prefab_SpikeTrap", new Vector3(-2.2f, 0.02f, -33.0f), Quaternion.identity, 6),
+                if (tier >= 1)
+                {
+                    specs.Add(new DefenseSpawnSpec("Prefab_Ballista", new Vector3(12.5f, 0f, -10.5f), Quaternion.identity, 8));
+                    specs.Add(new DefenseSpawnSpec("Prefab_Catapult", new Vector3(-2.0f, 0f, -34.5f), Quaternion.identity, 8));
+                    specs.Add(new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(4.5f, 0f, -34.0f), Quaternion.identity, 8));
+                    specs.Add(new DefenseSpawnSpec("Prefab_Barricade", new Vector3(-7.5f, 0f, -20.0f), Quaternion.identity, 8));
+                }
+            }
 
-            // --- CẤP 7 (15 vũ khí): Pháo đài tối cường - Cột Sét điện thờ & Tháp Nỏ sườn xa ---
-            new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(-5.0f, 0f, -35.5f), Quaternion.Euler(0, 5, 0), 7),
-            new DefenseSpawnSpec("Prefab_Ballista", new Vector3(-11.5f, 0f, -14.5f), Quaternion.Euler(0, 31, 0), 7),
+            return specs;
+        }
 
-            // --- CẤP 8 (17 vũ khí): Vành đai hỏa ngực - Máy Bắn Đá sườn xa & Bẫy chông áp sát trứng ---
-            new DefenseSpawnSpec("Prefab_Catapult", new Vector3(9.5f, 0f, -15.5f), Quaternion.Euler(0, -35, 0), 8),
-            new DefenseSpawnSpec("Prefab_SpikeTrap", new Vector3(-2.2f, 0.02f, -36.5f), Quaternion.identity, 8),
-
-            // --- CẤP 9 (19 vũ khí): Đại trận tiền sử - Tháp Nỏ chính diện & Cột Bão Sét Shaman ---
-            new DefenseSpawnSpec("Prefab_Ballista", new Vector3(2.0f, 0f, -27.5f), Quaternion.Euler(0, -8, 0), 9),
-            new DefenseSpawnSpec("Prefab_ShamanTotem", new Vector3(5.5f, 0f, -35.0f), Quaternion.Euler(0, -12, 0), 9),
-
-            // --- CẤP 10+ (21 vũ khí): Pháo Đài Tối Thượng Hoàng Gia - Rào chắn tử thủ 6m & Bẫy chông bên sườn ---
-            new DefenseSpawnSpec("Prefab_Barricade", new Vector3(-2.2f, 0f, -37.2f), Quaternion.identity, 10),
-            new DefenseSpawnSpec("Prefab_SpikeTrap", new Vector3(3.5f, 0.02f, -20.0f), Quaternion.identity, 10)
-        };
+        private readonly List<DefenseSpawnSpec> VillageDefenseSpecs = new List<DefenseSpawnSpec>();
 
         /// <summary>
         /// Dọn dẹp sạch sẽ 100% toàn bộ công trình phòng thủ, bẫy chông, tháp nỏ, máy bắn đá được sinh ra trong chế độ Công Thành (Assault),
@@ -1226,6 +1303,98 @@ namespace LlamAcademy.Dinos.RoundManagement
             }
         }
 
+        /// <summary>
+        /// Tìm vị trí mặt đất bằng phẳng, an toàn và không chồng chéo cho mỗi công trình phòng thủ trong chế độ Công Thành:
+        /// - Tránh chồng lên Lều, Chòi Canh, Cổng Vòm, Dốc Gỗ, Cầu Gỗ và Căn Cứ Làng.
+        /// - Tránh chồng lên các vũ khí phòng thủ khác đã được đặt trước đó.
+        /// - Tuyệt đối không bám lên mặt cầu gỗ cao (giới hạn cao độ Y trong khoảng [-0.15, 0.55]).
+        /// </summary>
+        private Vector3 ResolveSafeAssaultDefensePosition(
+            Vector3 desiredPos,
+            float minDefenseSpacing,
+            List<(Vector3 pos, float radius)> blockedFootprints,
+            List<Vector3> placedDefensePositions)
+        {
+            bool IsClear(Vector3 p)
+            {
+                if (p.x < -17.5f || p.x > 17.5f || p.z < -35.5f || p.z > -8.5f) return false;
+
+                for (int i = 0; i < blockedFootprints.Count; i++)
+                {
+                    Vector3 bp = blockedFootprints[i].pos;
+                    float dx = p.x - bp.x;
+                    float dz = p.z - bp.z;
+                    float r = blockedFootprints[i].radius;
+                    if (dx * dx + dz * dz < r * r) return false;
+                }
+
+                float minSq = minDefenseSpacing * minDefenseSpacing;
+                for (int i = 0; i < placedDefensePositions.Count; i++)
+                {
+                    Vector3 pp = placedDefensePositions[i];
+                    float dx = p.x - pp.x;
+                    float dz = p.z - pp.z;
+                    if (dx * dx + dz * dz < minSq) return false;
+                }
+
+                return true;
+            }
+
+            float SampleFlatGroundY(Vector3 p)
+            {
+                if (UnityEngine.AI.NavMesh.SamplePosition(new Vector3(p.x, 0.25f, p.z), out UnityEngine.AI.NavMeshHit navHit, 1.5f, UnityEngine.AI.NavMesh.AllAreas))
+                {
+                    if (navHit.position.y >= -0.25f && navHit.position.y <= 0.55f)
+                    {
+                        return navHit.position.y;
+                    }
+                }
+                int groundMask = ~LayerMask.GetMask("Ignore Raycast", "Dinos", "Enemies", "Dino Attack Radius", "Enemy Attack Radius");
+                if (Physics.Raycast(new Vector3(p.x, 4.0f, p.z), Vector3.down, out RaycastHit groundHit, 10f, groundMask, QueryTriggerInteraction.Ignore))
+                {
+                    if (groundHit.point.y >= -0.25f && groundHit.point.y <= 0.55f)
+                    {
+                        return groundHit.point.y;
+                    }
+                }
+                return 0.0f;
+            }
+
+            Vector3 best = new Vector3(
+                Mathf.Clamp(desiredPos.x, -17.0f, 17.0f),
+                0f,
+                Mathf.Clamp(desiredPos.z, -35.0f, -9.0f));
+
+            if (IsClear(best))
+            {
+                best.y = SampleFlatGroundY(best);
+                return best;
+            }
+
+            // Quét xoắn ốc mở rộng để đẩy nhẹ ra khoảng sân trống gần nhất (giữ nguyên cánh chiến thuật)
+            float[] radii = { 1.6f, 3.0f, 4.5f, 6.2f, 8.0f };
+            for (int rIdx = 0; rIdx < radii.Length; rIdx++)
+            {
+                float r = radii[rIdx];
+                for (int step = 0; step < 12; step++)
+                {
+                    float angle = (step / 12f) * Mathf.PI * 2f;
+                    Vector3 candidate = new Vector3(
+                        best.x + Mathf.Cos(angle) * r,
+                        0f,
+                        best.z + Mathf.Sin(angle) * r);
+                    if (IsClear(candidate))
+                    {
+                        candidate.y = SampleFlatGroundY(candidate);
+                        return candidate;
+                    }
+                }
+            }
+
+            best.y = SampleFlatGroundY(best);
+            return best;
+        }
+
         public void SetupVillageDefensesForLevel(int level)
         {
             // 0. Dọn sạch 100% công trình và clone phòng thủ cũ để làm mới hoàn toàn
@@ -1274,7 +1443,35 @@ namespace LlamAcademy.Dinos.RoundManagement
                 levelDmgMult *= 1.35f;
             }
 
-            foreach (var spec in VillageDefenseSpecs)
+            // Thu thập tọa độ toàn bộ công trình có sẵn trong Scene (Chòi, Lều, Cầu, Cổng vòm, Căn cứ)
+            // để chống chồng chéo / lọt vào trong nhà / trôi lên cầu gỗ khi dựng vũ khí Công Thành
+            var blockedFootprints = new List<(Vector3 pos, float radius)>();
+            var existingUnits = FindObjectsByType<Unit.Unit>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            foreach (var eu in existingUnits)
+            {
+                if (eu == null || !eu.gameObject.activeInHierarchy) continue;
+                string en = eu.gameObject.name.ToLowerInvariant();
+                if (en.Contains("big tower") || en.Contains("arch entry") || en.Contains("ramp_tribal"))
+                {
+                    blockedFootprints.Add((eu.transform.position, 4.6f));
+                }
+                else if (en.Contains("bridge_tribal"))
+                {
+                    blockedFootprints.Add((eu.transform.position, 3.8f));
+                }
+                else if (en.Contains("hut") || en.Contains("tent") || en.Contains("watchtower"))
+                {
+                    blockedFootprints.Add((eu.transform.position, 3.6f));
+                }
+                else if (eu is Unit.PrehistoricVillageBase)
+                {
+                    blockedFootprints.Add((eu.transform.position, 5.2f));
+                }
+            }
+
+            var placedDefensePositions = new List<Vector3>();
+            var levelSpecs = GetTacticalDefenseLayoutForLevel(level, out string formationName);
+            foreach (var spec in levelSpecs)
             {
                 if (level < spec.MinLevel) continue;
 
@@ -1287,40 +1484,25 @@ namespace LlamAcademy.Dinos.RoundManagement
 #endif
                 if (prefab != null)
                 {
-                    Vector3 spawnPos = spec.Position;
-                    Quaternion spawnRot = spec.Rotation;
+                    bool isTrap = spec.PrefabName.Contains("SpikeTrap") || spec.PrefabName.Contains("TarPit");
+                    bool isBarricade = spec.PrefabName.Contains("Barricade");
+                    float minDefenseSpacing = isTrap ? 2.4f : 3.2f;
 
-                    // 1. Dò tìm chính xác cao độ mặt đất bằng NavMesh hoặc Raycast không xuyên trigger,
-                    // đảm bảo vũ khí và bẫy luôn tiếp đất phẳng phiu, không lơ lửng, không chìm!
-                    if (UnityEngine.AI.NavMesh.SamplePosition(new Vector3(spawnPos.x, 0.5f, spawnPos.z), out UnityEngine.AI.NavMeshHit navHit, 3.5f, UnityEngine.AI.NavMesh.AllAreas))
+                    // 1. Dò vị trí an toàn tuyệt đối: không chồng lên công trình Scene (Lều/Chòi/Cầu/Dốc) và không đè lên vũ khí đã đặt,
+                    // đồng thời bám đúng cao độ mặt đất (không bị kéo lơ lửng lên cầu gỗ cao Y > 0.65m)!
+                    Vector3 spawnPos = ResolveSafeAssaultDefensePosition(spec.Position, minDefenseSpacing, blockedFootprints, placedDefensePositions);
+                    if (isTrap)
                     {
-                        spawnPos.y = navHit.position.y;
-                    }
-                    else
-                    {
-                        int groundMask = ~LayerMask.GetMask("Ignore Raycast", "Dinos", "Enemies", "Dino Attack Radius", "Enemy Attack Radius");
-                        if (Physics.Raycast(new Vector3(spawnPos.x, 10f, spawnPos.z), Vector3.down, out RaycastHit groundHit, 20f, groundMask, QueryTriggerInteraction.Ignore))
-                        {
-                            spawnPos.y = Mathf.Clamp(groundHit.point.y, -0.2f, 0.4f);
-                        }
-                        else
-                        {
-                            spawnPos.y = 0.0f;
-                        }
+                        spawnPos.y += 0.03f;
                     }
 
-                    if (spec.PrefabName.Contains("SpikeTrap"))
+                    // 2. Định hướng quay ĐÚNG về phía khu vực dàn trận khủng long phía Bắc (+Z = +25m) để sẵn sàng chiến đấu!
+                    Quaternion spawnRot = Quaternion.identity;
+                    if (!isBarricade && !isTrap)
                     {
-                        spawnPos.y += 0.02f;
-                    }
-
-                    // 2. Định hướng quay thẳng ra cổng làng (facing towards the village gate / entrance)
-                    // Hướng từ vị trí vũ khí ngắm thẳng ra tâm cổng làng (-2.2f, 0, 1.0f)
-                    if (!spec.PrefabName.Contains("Barricade") && !spec.PrefabName.Contains("SpikeTrap"))
-                    {
-                        Vector3 gateTarget = new Vector3(-2.2f, spawnPos.y, 1.0f);
-                        Vector3 aimDir = gateTarget - spawnPos;
-                        aimDir.y = 0;
+                        Vector3 dinoStagingTarget = new Vector3(spawnPos.x * 0.35f, spawnPos.y, 25.0f);
+                        Vector3 aimDir = dinoStagingTarget - spawnPos;
+                        aimDir.y = 0f;
                         if (aimDir.sqrMagnitude > 0.01f)
                         {
                             spawnRot = Quaternion.LookRotation(aimDir.normalized, Vector3.up);
@@ -1332,8 +1514,20 @@ namespace LlamAcademy.Dinos.RoundManagement
                     spawnRot = Quaternion.Euler(0f, eulerClean.y, 0f);
 
                     GameObject spawned = Instantiate(prefab, spawnPos, spawnRot, rootDefenses.transform);
+                    spawned.SetActive(true);
                     spawned.transform.rotation = spawnRot;
                     spawned.AddComponent<AssaultDefenseMarker>();
+                    placedDefensePositions.Add(spawnPos);
+
+                    // Bảo đảm 100% Renderer & GameObject con của vũ khí đều được bật hiển thị (không bao giờ bị tàng hình)
+                    foreach (var childT in spawned.GetComponentsInChildren<Transform>(true))
+                    {
+                        if (childT != null && !childT.name.Contains("HealthBar")) childT.gameObject.SetActive(true);
+                    }
+                    foreach (var r in spawned.GetComponentsInChildren<Renderer>(true))
+                    {
+                        if (r != null) r.enabled = true;
+                    }
 
                     if (spawned.TryGetComponent(out Unit.Unit unitComp))
                     {
@@ -1379,7 +1573,7 @@ namespace LlamAcademy.Dinos.RoundManagement
                 enemyAI.ResetDefendersToExactCount(PrehistoricGameplayManager.GetTargetDefendersForWave(level));
             }
 
-            // 6. Phân tích trước ma trận chiến thuật và khóa cố định lộ trình Heatmap cho Màn Công Thành này
+            // 6. Phân tích trước ma trận chiến thuật, cập nhật AI Director [F1] và khóa lộ trình Heatmap cho Màn Công Thành này
             if (AI.ThreatAwarePathfinding.Instance != null)
             {
                 Vector3 assaultSpawnPos = new Vector3(0f, 0f, 25f);
@@ -1388,9 +1582,18 @@ namespace LlamAcademy.Dinos.RoundManagement
                 AI.ThreatAwarePathfinding.Instance.AnalyzeDefenseLayoutOnce(assaultSpawnPos, assaultBasePos);
                 AI.ThreatAwarePathfinding.Instance.LockTacticalPathsForAssault();
             }
+            if (AI.PrehistoricNeuralDirector.Instance != null)
+            {
+                AI.PrehistoricNeuralDirector.Instance.Predict(level);
+            }
             if (AI.ThreatHeatmapVisualizer.HasInstance && AI.ThreatHeatmapVisualizer.Instance.IsHeatmapVisible)
             {
+                AI.ThreatHeatmapVisualizer.Instance.UpdateHeatmapTexture();
                 AI.ThreatHeatmapVisualizer.Instance.RefreshVisualPaths();
+            }
+            if (PrehistoricGameplayManager.Instance != null && !string.IsNullOrEmpty(formationName))
+            {
+                PrehistoricGameplayManager.Instance.ShowAnnouncement($"⚔️ MÀN {level}: {formationName}", 4.0f);
             }
         }
 

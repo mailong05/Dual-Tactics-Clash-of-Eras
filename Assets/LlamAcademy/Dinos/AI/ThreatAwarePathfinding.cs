@@ -201,6 +201,43 @@ namespace LlamAcademy.Dinos.AI
             RecalculateThreatField();
         }
 
+        /// <summary>
+        /// Kiểm tra chặt chẽ ô lưới có thực sự nằm trên mặt sàn NavMesh bằng phẳng bên trong thung lũng hay không:
+        /// - Loại bỏ tuyệt đối vách núi cao (Y > 0.85m), rìa vách đá sát mép NavMesh (cách mép &lt; 1.15m ở hai sườn)
+        ///   và vùng thắt cổ chai vách núi phía Nam gần làng (Z &lt; -20m) để đường bọc sườn A* KHÔNG BAO GIỜ xuyên vào núi!
+        /// </summary>
+        private static bool EvaluateWalkableCell(ref Vector3 worldPos)
+        {
+            if (worldPos.x > 21.5f || worldPos.x < -22.5f) return false;
+            if (worldPos.z < -20.0f && (worldPos.x > 16.5f || worldPos.x < -19.5f)) return false;
+
+            if (!UnityEngine.AI.NavMesh.SamplePosition(new Vector3(worldPos.x, 0.25f, worldPos.z), out UnityEngine.AI.NavMeshHit hit, 0.55f, UnityEngine.AI.NavMesh.AllAreas))
+            {
+                return false;
+            }
+
+            if (hit.position.y < -0.45f || hit.position.y > 0.85f) return false;
+
+            float dx = hit.position.x - worldPos.x;
+            float dz = hit.position.z - worldPos.z;
+            if (dx * dx + dz * dz > 0.45f * 0.45f) return false;
+
+            // Giữ khoảng đệm an toàn >= 1.15m so với mép vách núi hai sườn để khủng long không bao giờ kẹt vào chân núi
+            if (Mathf.Abs(worldPos.x) > 13.5f)
+            {
+                if (UnityEngine.AI.NavMesh.FindClosestEdge(hit.position, out UnityEngine.AI.NavMeshHit edgeHit, UnityEngine.AI.NavMesh.AllAreas))
+                {
+                    if (edgeHit.distance < 1.15f)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            worldPos.y = hit.position.y;
+            return true;
+        }
+
         public void InitializeGrid()
         {
             if (_grid != null && _isGridInitialized) return;
@@ -215,20 +252,7 @@ namespace LlamAcademy.Dinos.AI
                         0f,
                         GridOrigin.z + (z + 0.5f) * CellSize
                     );
-                    bool onNav = UnityEngine.AI.NavMesh.SamplePosition(worldPos, out UnityEngine.AI.NavMeshHit hit, CellSize * 0.75f, UnityEngine.AI.NavMesh.AllAreas);
-                    if (onNav)
-                    {
-                        worldPos.y = hit.position.y;
-                    }
-                    // Chỉ loại bỏ các điểm ngoài vách núi dốc đứng thực sự (X > 25.5f hoặc X < -26.5f), bảo đảm mở thông hoàn toàn hành lang bọc sườn hai cánh
-                    if (worldPos.x > 25.5f && worldPos.z >= -12.0f && worldPos.z <= 4.0f)
-                    {
-                        onNav = false;
-                    }
-                    else if (worldPos.x < -26.5f && worldPos.z >= -12.0f && worldPos.z <= 4.0f)
-                    {
-                        onNav = false;
-                    }
+                    bool onNav = EvaluateWalkableCell(ref worldPos);
                     var node = new ThreatGridNode(x, z, worldPos);
                     node.IsWalkable = onNav;
                     _grid[x, z] = node;
@@ -257,20 +281,9 @@ namespace LlamAcademy.Dinos.AI
                     node.WallPenalty = 0f;
                     node.HasWall = false;
                     node.WallRef = null;
-                    bool onNav = UnityEngine.AI.NavMesh.SamplePosition(node.WorldPos, out UnityEngine.AI.NavMeshHit hit, CellSize * 0.75f, UnityEngine.AI.NavMesh.AllAreas);
-                    if (onNav)
-                    {
-                        node.WorldPos.y = hit.position.y;
-                    }
-                    if (node.WorldPos.x > 25.5f && node.WorldPos.z >= -12.0f && node.WorldPos.z <= 4.0f)
-                    {
-                        onNav = false;
-                    }
-                    else if (node.WorldPos.x < -26.5f && node.WorldPos.z >= -12.0f && node.WorldPos.z <= 4.0f)
-                    {
-                        onNav = false;
-                    }
-                    node.IsWalkable = onNav;
+                    Vector3 cellWorldPos = node.WorldPos;
+                    node.IsWalkable = EvaluateWalkableCell(ref cellWorldPos);
+                    node.WorldPos = cellWorldPos;
                 }
             }
 
@@ -564,11 +577,10 @@ namespace LlamAcademy.Dinos.AI
 
             _cachedLeftFlankerPath = FindThreatAwarePathInternal(leftSpawn, basePos, DinoAISpeciesType.VelociraptorFlanker, leftConstraint);
             _cachedRightFlankerPath = FindThreatAwarePathInternal(rightSpawn, basePos, DinoAISpeciesType.VelociraptorFlanker, rightConstraint);
-            // Ở chế độ Thủ Thành: _cachedFlankerPath là lộ trình A* tự do chọn cánh Xanh Lá an toàn nhất (khớp 100% đường Xanh Lam trên Heatmap)
-            _cachedFlankerPath = isAssaultMode
-                ? (_cachedRightFlankerPath != null && _cachedRightFlankerPath.Count > 0 ? _cachedRightFlankerPath : _cachedLeftFlankerPath)
-                : FindThreatAwarePathInternal(spawnPos, basePos, DinoAISpeciesType.VelociraptorFlanker, FlankLaneConstraint.None);
-            _cachedTankerPath = FindThreatAwarePathInternal(centerSpawn, basePos, DinoAISpeciesType.AnkylosaurusTanker, FlankLaneConstraint.CenterCorridor);
+            // Cả 2 chế độ Thủ Thành & Công Thành: _cachedFlankerPath là lộ trình A* TỰ DO chọn hành lang Xanh Lá ít hỏa lực nhất trên toàn bản đồ
+            // (không bị ép cứng vào 1 cánh cố định -> thấy rõ AI bẻ cua né tử địa Đỏ qua từng màn!)
+            _cachedFlankerPath = FindThreatAwarePathInternal(spawnPos, basePos, DinoAISpeciesType.VelociraptorFlanker, FlankLaneConstraint.None);
+            _cachedTankerPath = FindThreatAwarePathInternal(centerSpawn, basePos, DinoAISpeciesType.AnkylosaurusTanker, isAssaultMode ? FlankLaneConstraint.None : FlankLaneConstraint.CenterCorridor);
 
             _cachedDirectRushPath = new List<Vector3>
             {
@@ -618,16 +630,9 @@ namespace LlamAcademy.Dinos.AI
             {
                 if (isAssault)
                 {
-                    // Chế độ Công Thành: phân rõ 2 cánh Trái / Phải theo vị trí xuất phát
-                    bool pickLeft = startPos.HasValue ? startPos.Value.x >= 0f : UnityEngine.Random.value < 0.5f;
-                    if (pickLeft && _cachedLeftFlankerPath != null && _cachedLeftFlankerPath.Count > 0)
-                        return new List<Vector3>(_cachedLeftFlankerPath);
-                    if (!pickLeft && _cachedRightFlankerPath != null && _cachedRightFlankerPath.Count > 0)
-                        return new List<Vector3>(_cachedRightFlankerPath);
-                    if (_cachedLeftFlankerPath != null && _cachedLeftFlankerPath.Count > 0)
-                        return new List<Vector3>(_cachedLeftFlankerPath);
-                    if (_cachedRightFlankerPath != null && _cachedRightFlankerPath.Count > 0)
-                        return new List<Vector3>(_cachedRightFlankerPath);
+                    // Chế độ Công Thành: bám sát ĐÚNG lộ trình A* Xanh Lam né tử địa Đỏ đã phân tích trên Heatmap!
+                    if (_cachedFlankerPath != null && _cachedFlankerPath.Count > 0)
+                        return new List<Vector3>(_cachedFlankerPath);
                 }
                 else
                 {
@@ -825,6 +830,9 @@ namespace LlamAcademy.Dinos.AI
                         if (neighbor == null || closedSet.Contains(neighbor)) continue;
                         // TUYỆT ĐỐI không bao giờ bước lùi ngược lên rừng sâu phía Bắc
                         if (neighbor.WorldPos.z > startPos.z + 1.5f) continue;
+                        // TUYỆT ĐỐI không bước vào vách núi hai sườn thung lũng (kể cả khi ô đó có rìa collider tường)
+                        if (neighbor.WorldPos.x > 21.5f || neighbor.WorldPos.x < -22.5f) continue;
+                        if (neighbor.WorldPos.z < -20.0f && (neighbor.WorldPos.x > 16.5f || neighbor.WorldPos.x < -19.5f)) continue;
                         // Vách đá, núi cao ngoài rìa NavMesh và không phải tường phòng thủ -> Không đi xuyên qua
                         if (!neighbor.IsWalkable && !neighbor.HasWall) continue;
 
@@ -965,11 +973,18 @@ namespace LlamAcademy.Dinos.AI
 
             while (curr != null && curr != startNode)
             {
-                // Chỉ lấy các điểm không vượt quá độ cao phía Bắc của điểm xuất phát
+                // Chỉ lấy các điểm không vượt quá độ cao phía Bắc của điểm xuất phát và luôn nằm gọn trong lòng sàn thung lũng
                 if (curr.WorldPos.z <= startNode.WorldPos.z + 1.0f)
                 {
                     Vector3 pt = curr.WorldPos;
-                    pt.x = Mathf.Clamp(pt.x, -25.5f, 24.5f);
+                    pt.x = pt.z < -20.0f
+                        ? Mathf.Clamp(pt.x, -19.0f, 16.0f)
+                        : Mathf.Clamp(pt.x, -21.5f, 20.5f);
+                    if (UnityEngine.AI.NavMesh.SamplePosition(new Vector3(pt.x, 0.25f, pt.z), out UnityEngine.AI.NavMeshHit snapHit, 2.0f, UnityEngine.AI.NavMesh.AllAreas)
+                        && snapHit.position.y >= -0.45f && snapHit.position.y <= 0.85f)
+                    {
+                        pt = snapHit.position;
+                    }
                     path.Add(pt);
                 }
                 curr = curr.Parent;

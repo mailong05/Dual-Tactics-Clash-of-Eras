@@ -2679,8 +2679,10 @@ namespace LlamAcademy.Dinos.Unit
                     }
 
                     // Đảm bảo tọa độ mục tiêu luôn nằm gọn trong lòng sàn bản đồ (không trèo lên vách núi hoặc đi lạc vào rừng sâu)
-                    moveTarget.x = Mathf.Clamp(moveTarget.x, -24.0f, 24.0f);
                     moveTarget.z = Mathf.Clamp(moveTarget.z, -40.0f, 35.0f);
+                    moveTarget.x = moveTarget.z < -20.0f
+                        ? Mathf.Clamp(moveTarget.x, -19.0f, 16.0f)
+                        : Mathf.Clamp(moveTarget.x, -21.5f, 20.5f);
 
                     if (NavMesh.SamplePosition(moveTarget, out NavMeshHit mHit, 3.0f, NavMesh.AllAreas))
                     {
